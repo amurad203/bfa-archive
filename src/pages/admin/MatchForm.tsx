@@ -17,6 +17,7 @@ import {
   type QuickEntity,
 } from '@/components/QuickCreateModal'
 import { ImageUpload } from '@/components/ImageUpload'
+import { AuditTimeline } from '@/components/AuditTimeline'
 import {
   Button,
   Card,
@@ -1132,6 +1133,13 @@ export function MatchForm() {
             </div>
           )}
         </Card>
+
+        {isEdit && id && (
+          <Card>
+            <h2 className="mb-3 font-bold text-zinc-700">سجل التغييرات</h2>
+            <AuditTimeline table="matches" rowId={id} />
+          </Card>
+        )}
       </div>
 
       {confirmDelete && (

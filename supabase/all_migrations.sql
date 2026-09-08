@@ -1,6 +1,6 @@
 -- Combined migrations. Run once on a fresh project (idempotent-ish).
 
--- >>> migrations/0001_extensions_and_helpers.sql
+-- >>> supabase/migrations/0001_extensions_and_helpers.sql
 -- 0001_extensions_and_helpers.sql
 -- Extensions and shared helper functions.
 
@@ -54,7 +54,7 @@ $$;
 -- NOTE: the role helpers current_user_role() / is_editor_or_admin() depend on
 -- the profiles table and are defined in 0005_rls.sql, after profiles exists.
 
--- >>> migrations/0002_enums.sql
+-- >>> supabase/migrations/0002_enums.sql
 -- 0002_enums.sql
 -- All enum types used by the schema.
 
@@ -90,7 +90,7 @@ create type user_role as enum ('viewer', 'editor', 'admin');
 
 create type stadium_surface as enum ('grass', 'turf');
 
--- >>> migrations/0003_schema.sql
+-- >>> supabase/migrations/0003_schema.sql
 -- 0003_schema.sql
 -- Core archive schema. Conventions:
 --   * uuid PKs via gen_random_uuid()
@@ -489,7 +489,7 @@ begin
   end loop;
 end $$;
 
--- >>> migrations/0004_indexes.sql
+-- >>> supabase/migrations/0004_indexes.sql
 -- 0004_indexes.sql
 -- Trigram indexes for name search (analysis §4) + hot-path FK lookups.
 
@@ -527,7 +527,7 @@ create index standings_competition_season on standings (competition_season_id);
 create index coaching_stints_coach on coaching_stints (coach_id);
 create index player_team_affiliations_player on player_team_affiliations (player_id);
 
--- >>> migrations/0005_rls.sql
+-- >>> supabase/migrations/0005_rls.sql
 -- 0005_rls.sql
 -- Row-Level Security. Public site reads with the anon key; writes require the
 -- editor/admin role from profiles (analysis §8).
@@ -670,7 +670,7 @@ create policy "own drafts" on match_drafts for all
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
--- >>> migrations/0006_views.sql
+-- >>> supabase/migrations/0006_views.sql
 -- 0006_views.sql
 -- Aggregates computed from raw facts (analysis §6 / spec §6).
 -- security_invoker=on so underlying-table RLS applies to the querying role.
@@ -801,7 +801,7 @@ $$;
 grant select on v_player_stats, v_top_scorers, v_team_head_to_head,
   v_coach_stats, mv_player_career_totals to anon, authenticated;
 
--- >>> migrations/0007_seed.sql
+-- >>> supabase/migrations/0007_seed.sql
 -- 0007_seed.sql
 -- Reference/seed data (spec §11). Idempotent where a unique key exists.
 -- NOTE: the full ~250-country ISO list is intended to load from a static JSON
@@ -934,7 +934,7 @@ where not exists (
   select 1 from competitions c where c.name_ar = v.name_ar
 );
 
--- >>> migrations/0008_save_match.sql
+-- >>> supabase/migrations/0008_save_match.sql
 -- 0008_save_match.sql
 -- Atomic match save. Writes the match and all its children (goals, appearances,
 -- substitutions, source links) in a single transaction so a match is never left
@@ -1116,7 +1116,7 @@ begin
 end;
 $$;
 
--- >>> migrations/0009_private_read.sql
+-- >>> supabase/migrations/0009_private_read.sql
 -- 0009_private_read.sql
 -- Make the whole archive private: reads now require an authenticated user
 -- (any logged-in account). Replaces the earlier anon-readable policies.
@@ -1158,7 +1158,7 @@ end $$;
 -- Materialized view is protected by GRANT (RLS doesn't apply): drop anon read.
 revoke select on mv_player_career_totals from anon;
 
--- >>> migrations/0010_storage_and_photos.sql
+-- >>> supabase/migrations/0010_storage_and_photos.sql
 -- 0010_storage_and_photos.sql
 -- Private media storage (logos + photos) and a match photo column.
 
@@ -1318,3 +1318,73 @@ begin
   return v_id;
 end;
 $$;
+
+-- >>> supabase/migrations/0011_audit_log.sql
+-- 0011_audit_log.sql
+-- Change history for key records (spec §63). A trigger records every
+-- insert/update/delete with the full old/new row and who made the change.
+
+create table if not exists audit_log (
+  id bigint generated always as identity primary key,
+  table_name text not null,
+  row_id uuid,
+  action text not null, -- INSERT | UPDATE | DELETE
+  old_data jsonb,
+  new_data jsonb,
+  changed_by uuid references auth.users,
+  changed_at timestamptz not null default now()
+);
+
+create index if not exists audit_log_row
+  on audit_log (table_name, row_id, changed_at desc);
+
+-- SECURITY DEFINER so the insert bypasses audit_log's read-only RLS.
+create or replace function log_audit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  rid uuid;
+begin
+  if tg_op = 'DELETE' then
+    rid := old.id;
+  else
+    rid := new.id;
+  end if;
+
+  insert into audit_log (table_name, row_id, action, old_data, new_data, changed_by)
+  values (
+    tg_table_name,
+    rid,
+    tg_op,
+    case when tg_op <> 'INSERT' then to_jsonb(old) end,
+    case when tg_op <> 'DELETE' then to_jsonb(new) end,
+    auth.uid()
+  );
+
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+-- Attach to the records worth tracking.
+do $$
+declare t text;
+begin
+  foreach t in array array['matches', 'players', 'teams'] loop
+    execute format('drop trigger if exists audit_%1$s on %1$s', t);
+    execute format(
+      'create trigger audit_%1$s after insert or update or delete on %1$s
+         for each row execute function log_audit()', t);
+  end loop;
+end $$;
+
+-- Read-only to authenticated users; writes happen only through the trigger.
+alter table audit_log enable row level security;
+drop policy if exists "authenticated read audit" on audit_log;
+create policy "authenticated read audit" on audit_log
+  for select using (auth.uid() is not null);

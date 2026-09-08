@@ -83,6 +83,7 @@ export function PlayerForm() {
       nameField="name_ar"
       dedupeField="name_ar"
       dedupeLink="/players"
+      audited
       fields={playerFields}
     />
   )

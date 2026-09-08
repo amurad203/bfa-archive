@@ -16,6 +16,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import { ImageUpload } from '@/components/ImageUpload'
+import { AuditTimeline } from '@/components/AuditTimeline'
 
 const schema = z
   .object({
@@ -297,6 +298,13 @@ export function TeamForm() {
           </div>
         </form>
       </Card>
+
+      {isEdit && id && (
+        <Card className="mt-4">
+          <h2 className="mb-3 font-bold text-zinc-700">سجل التغييرات</h2>
+          <AuditTimeline table="teams" rowId={id} />
+        </Card>
+      )}
 
       {confirmDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

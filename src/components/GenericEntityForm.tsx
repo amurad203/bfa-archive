@@ -6,6 +6,7 @@ import { useCountries } from '@/lib/refData'
 import { Button, Card, Field, Input, Select, Spinner, Textarea } from './ui'
 import { ImageUpload } from './ImageUpload'
 import { DuplicateWarning } from './DuplicateWarning'
+import { AuditTimeline } from './AuditTimeline'
 
 export type FieldDef = {
   name: string
@@ -34,6 +35,8 @@ interface Props {
   dedupeField?: string
   /** Detail path base for duplicate matches (e.g. "/players"). */
   dedupeLink?: string
+  /** Show a change-history timeline (table must have an audit trigger). */
+  audited?: boolean
 }
 
 export function GenericEntityForm({
@@ -46,6 +49,7 @@ export function GenericEntityForm({
   nameField,
   dedupeField,
   dedupeLink,
+  audited,
 }: Props) {
   const { id } = useParams()
   const isEdit = Boolean(id)
@@ -253,6 +257,13 @@ export function GenericEntityForm({
           </div>
         </form>
       </Card>
+
+      {audited && isEdit && id && (
+        <Card className="mt-4">
+          <h2 className="mb-3 font-bold text-zinc-700">سجل التغييرات</h2>
+          <AuditTimeline table={table} rowId={id} />
+        </Card>
+      )}
 
       {confirmDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
