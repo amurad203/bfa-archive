@@ -16,6 +16,7 @@ import {
   QuickCreateModal,
   type QuickEntity,
 } from '@/components/QuickCreateModal'
+import { ImageUpload } from '@/components/ImageUpload'
 import {
   Button,
   Card,
@@ -153,6 +154,7 @@ export function MatchForm() {
   const [goals, setGoals] = useState<GoalSlot[]>([])
   const [lineup, setLineup] = useState<Lineup>({ home: [], away: [] })
   const [sourceLinks, setSourceLinks] = useState<SourceLinkRow[]>([])
+  const [photo, setPhoto] = useState<string | null>(null)
 
   const [quick, setQuick] = useState<{
     entity: QuickEntity
@@ -264,6 +266,7 @@ export function MatchForm() {
       setHomeCoachId(m.home_coach_id)
       setAwayCoachId(m.away_coach_id)
       setNotes(m.notes ?? '')
+      setPhoto(m.photo_url ?? null)
       if (m.competition_season_id) {
         const { data: cs } = await supabase
           .from('competition_seasons')
@@ -395,6 +398,7 @@ export function MatchForm() {
         goals,
         lineup,
         sourceLinks,
+        photo,
       }
       const hasContent = homeTeamId || awayTeamId || matchDate
       if (hasContent)
@@ -424,6 +428,7 @@ export function MatchForm() {
     goals,
     lineup,
     sourceLinks,
+    photo,
   ])
 
   function restoreDraft() {
@@ -450,6 +455,7 @@ export function MatchForm() {
     setGoals(d.goals ?? [])
     setLineup(d.lineup ?? { home: [], away: [] })
     setSourceLinks(d.sourceLinks ?? [])
+    setPhoto(d.photo ?? null)
     setDraftFound(null)
   }
   function discardDraft() {
@@ -561,6 +567,7 @@ export function MatchForm() {
           away_coach_id: awayCoachId,
           status,
           notes: notes || null,
+          photo_url: photo,
         },
         goals: goalRows,
         appearances: appearanceRows,
@@ -923,6 +930,16 @@ export function MatchForm() {
             </div>
           </Card>
         )}
+
+        <Card>
+          <h2 className="mb-3 font-bold text-zinc-700">صورة المباراة</h2>
+          <ImageUpload
+            value={photo}
+            onChange={setPhoto}
+            folder="matches"
+            label="صورة"
+          />
+        </Card>
 
         <Card>
           <h2 className="mb-3 font-bold text-zinc-700">المصادر</h2>

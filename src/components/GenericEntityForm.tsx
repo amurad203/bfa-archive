@@ -4,15 +4,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useCountries } from '@/lib/refData'
 import { Button, Card, Field, Input, Select, Spinner, Textarea } from './ui'
+import { ImageUpload } from './ImageUpload'
 
 export type FieldDef = {
   name: string
   label: string
-  type: 'text' | 'textarea' | 'number' | 'select' | 'country' | 'date'
+  type: 'text' | 'textarea' | 'number' | 'select' | 'country' | 'date' | 'image'
   required?: boolean
   hint?: string
   dir?: 'rtl' | 'ltr'
   options?: { value: string; label: string }[]
+  /** Storage folder for image fields. */
+  folder?: string
   /** Full width even in a 2-col grid. */
   full?: boolean
 }
@@ -144,7 +147,14 @@ export function GenericEntityForm({
           {fields.map((f) => (
             <div key={f.name} className={f.full ? 'sm:col-span-2' : ''}>
               <Field label={f.label} required={f.required} hint={f.hint}>
-                {f.type === 'textarea' ? (
+                {f.type === 'image' ? (
+                  <ImageUpload
+                    value={values[f.name] || null}
+                    onChange={(v) => set(f.name, v ?? '')}
+                    folder={f.folder ?? 'misc'}
+                    label={f.label}
+                  />
+                ) : f.type === 'textarea' ? (
                   <Textarea
                     value={values[f.name] ?? ''}
                     onChange={(e) => set(f.name, e.target.value)}

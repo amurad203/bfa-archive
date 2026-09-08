@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { normalizeAr } from '@/lib/normalize'
 import { Card, EmptyState, Input, Spinner } from '@/components/ui'
+import { StoredImage } from '@/components/StoredImage'
 
 // ---------------------------------------------------------------------------
 // Shared: a searchable public list linking to detail pages.
@@ -128,8 +129,19 @@ export function ClubDetail() {
   return (
     <div className="flex flex-col gap-5">
       <Card>
-        <h1 className="text-2xl font-extrabold text-zinc-800">{t.name_ar}</h1>
-        {t.name_en && <p className="text-sm text-zinc-400">{t.name_en}</p>}
+        <div className="flex items-center gap-4">
+          <StoredImage
+            value={t.logo_url}
+            alt={t.name_ar}
+            className="size-16 rounded-lg object-contain"
+          />
+          <div>
+            <h1 className="text-2xl font-extrabold text-zinc-800">
+              {t.name_ar}
+            </h1>
+            {t.name_en && <p className="text-sm text-zinc-400">{t.name_en}</p>}
+          </div>
+        </div>
         <div className="mt-2 flex flex-wrap gap-4 text-sm text-zinc-600">
           {t.founded_year && (
             <span className="ltr-nums">تأسّس {t.founded_year}</span>
@@ -171,8 +183,21 @@ export function PlayerDetail() {
   return (
     <div className="flex flex-col gap-5">
       <Card>
-        <h1 className="text-2xl font-extrabold text-zinc-800">{p.name_ar}</h1>
-        {p.known_as && <p className="text-sm text-zinc-500">{p.known_as}</p>}
+        <div className="flex items-center gap-4">
+          <StoredImage
+            value={p.photo_url}
+            alt={p.name_ar}
+            className="size-20 rounded-full object-cover"
+          />
+          <div>
+            <h1 className="text-2xl font-extrabold text-zinc-800">
+              {p.name_ar}
+            </h1>
+            {p.known_as && (
+              <p className="text-sm text-zinc-500">{p.known_as}</p>
+            )}
+          </div>
+        </div>
         <div className="mt-2 flex flex-wrap gap-4 text-sm text-zinc-600">
           {p.country && (
             <span>

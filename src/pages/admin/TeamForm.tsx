@@ -15,6 +15,7 @@ import {
   Spinner,
   Textarea,
 } from '@/components/ui'
+import { ImageUpload } from '@/components/ImageUpload'
 
 const schema = z
   .object({
@@ -59,6 +60,7 @@ export function TeamForm() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [logo, setLogo] = useState<string | null>(null)
 
   const { data: refs, isLoading: refsLoading } = useQuery({
     queryKey: ['team-form-refs'],
@@ -115,6 +117,7 @@ export function TeamForm() {
         home_stadium_id: existing.home_stadium_id ?? '',
         notes: existing.notes ?? '',
       })
+      setLogo(existing.logo_url ?? null)
     }
   }, [existing, reset])
 
@@ -137,6 +140,7 @@ export function TeamForm() {
             ? parsed.founded_year
             : null,
         home_stadium_id: parsed.home_stadium_id || null,
+        logo_url: logo,
         notes: parsed.notes || null,
       }
       if (isEdit) {
@@ -247,6 +251,15 @@ export function TeamForm() {
                 </option>
               ))}
             </Select>
+          </Field>
+
+          <Field label="الشعار">
+            <ImageUpload
+              value={logo}
+              onChange={setLogo}
+              folder="logos"
+              label="الشعار"
+            />
           </Field>
 
           <Field label="ملاحظات">

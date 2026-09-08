@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { Card, Spinner } from '@/components/ui'
+import { StoredImage } from '@/components/StoredImage'
 
 const statusLabels: Record<string, string> = {
   played: 'أُقيمت',
@@ -22,7 +23,7 @@ export function MatchDetail() {
         .from('matches')
         .select(
           `id, match_date, kickoff_time, stage, status, home_score, away_score,
-           home_pens, away_pens, is_neutral_venue, notes,
+           home_pens, away_pens, is_neutral_venue, notes, photo_url,
            home:home_team_id(id, name_ar), away:away_team_id(id, name_ar),
            stadium:stadium_id(name_ar),
            cs:competition_season_id(season:season_id(label), competition:competition_id(name_ar))`,
@@ -119,6 +120,15 @@ export function MatchDetail() {
           {m.is_neutral_venue ? ' · ملعب محايد' : ''}
         </p>
       </Card>
+
+      {/* Photo */}
+      {m.photo_url && (
+        <StoredImage
+          value={m.photo_url}
+          alt="صورة المباراة"
+          className="w-full rounded-2xl border border-zinc-200 object-cover"
+        />
+      )}
 
       {/* Goals */}
       {data.goals.length > 0 && (
