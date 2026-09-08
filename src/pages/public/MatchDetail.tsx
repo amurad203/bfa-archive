@@ -24,6 +24,7 @@ export function MatchDetail() {
         .select(
           `id, match_date, kickoff_time, stage, status, home_score, away_score,
            home_pens, away_pens, is_neutral_venue, notes, photo_url,
+           verification_status,
            home:home_team_id(id, name_ar), away:away_team_id(id, name_ar),
            stadium:stadium_id(name_ar),
            cs:competition_season_id(season:season_id(label), competition:competition_id(name_ar))`,
@@ -119,6 +120,21 @@ export function MatchDetail() {
           {m.stadium ? ` · ${m.stadium.name_ar}` : ''}
           {m.is_neutral_venue ? ' · ملعب محايد' : ''}
         </p>
+        {m.verification_status && m.verification_status !== 'verified' && (
+          <p className="mt-2 text-center">
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                m.verification_status === 'conflicting'
+                  ? 'bg-orange-100 text-orange-700'
+                  : 'bg-amber-100 text-amber-700'
+              }`}
+            >
+              {m.verification_status === 'conflicting'
+                ? 'تعارض بين المصادر'
+                : 'قيد المراجعة'}
+            </span>
+          </p>
+        )}
       </Card>
 
       {/* Photo */}

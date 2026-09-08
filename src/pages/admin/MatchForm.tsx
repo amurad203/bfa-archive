@@ -151,10 +151,12 @@ export function MatchForm() {
   const [homeCoachId, setHomeCoachId] = useState<string | null>(null)
   const [awayCoachId, setAwayCoachId] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
+  const [verification, setVerification] = useState('under_review')
   const [goals, setGoals] = useState<GoalSlot[]>([])
   const [lineup, setLineup] = useState<Lineup>({ home: [], away: [] })
   const [sourceLinks, setSourceLinks] = useState<SourceLinkRow[]>([])
   const [photo, setPhoto] = useState<string | null>(null)
+  const [archivedAt, setArchivedAt] = useState<string | null>(null)
 
   const [quick, setQuick] = useState<{
     entity: QuickEntity
@@ -293,7 +295,9 @@ export function MatchForm() {
       setHomeCoachId(m.home_coach_id)
       setAwayCoachId(m.away_coach_id)
       setNotes(m.notes ?? '')
+      setVerification(m.verification_status ?? 'under_review')
       setPhoto(m.photo_url ?? null)
+      setArchivedAt(m.deleted_at ?? null)
       if (m.competition_season_id) {
         const { data: cs } = await supabase
           .from('competition_seasons')
@@ -540,6 +544,34 @@ export function MatchForm() {
     return null
   }
 
+  // Soft delete: hide from the public, keep the record (spec §54).
+  async function archiveMatch() {
+    if (!id) return
+    const { error } = await supabase
+      .from('matches')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('id', id)
+    if (error) {
+      setSaveError(error.message)
+      return
+    }
+    queryClient.invalidateQueries({ queryKey: ['matches'] })
+    navigate('/admin/matches')
+  }
+  async function restoreMatch() {
+    if (!id) return
+    const { error } = await supabase
+      .from('matches')
+      .update({ deleted_at: null })
+      .eq('id', id)
+    if (error) {
+      setSaveError(error.message)
+      return
+    }
+    setArchivedAt(null)
+    queryClient.invalidateQueries({ queryKey: ['matches'] })
+  }
+
   async function onSave(mode: 'draft' | 'publish' | 'again' = 'publish') {
     setSaveError(null)
     const err = validate()
@@ -595,7 +627,12 @@ export function MatchForm() {
           home_coach_id: homeCoachId,
           away_coach_id: awayCoachId,
           status,
-          verification_status: mode === 'publish' ? 'verified' : 'under_review',
+          // Respect a manual choice (e.g. "conflicting"); "publish" only
+          // promotes an under-review record to verified.
+          verification_status:
+            mode === 'publish' && verification === 'under_review'
+              ? 'verified'
+              : verification,
           notes: notes || null,
           photo_url: photo,
         },
@@ -1053,9 +1090,27 @@ export function MatchForm() {
             </ul>
           )}
 
+          <div className="mb-3">
+            <Field label="حالة التوثيق">
+              <Select
+                value={verification}
+                onChange={(e) => setVerification(e.target.value)}
+              >
+                <option value="under_review">قيد المراجعة</option>
+                <option value="verified">موثّقة</option>
+                <option value="conflicting">تعارض بين المصادر</option>
+              </Select>
+            </Field>
+          </div>
+
           {lastSavedAt && (
             <p className="mb-2 text-xs text-zinc-400">
               تم الحفظ تلقائيًا · {lastSavedAt}
+            </p>
+          )}
+          {archivedAt && (
+            <p className="mb-2 rounded bg-zinc-100 px-2 py-1 text-xs text-zinc-500">
+              هذه المباراة في الأرشيف (غير ظاهرة للعامة).
             </p>
           )}
           {saveError && (
@@ -1084,6 +1139,20 @@ export function MatchForm() {
               إلغاء
             </Button>
           </div>
+
+          {isEdit && (
+            <div className="mt-4 border-t border-zinc-100 pt-3">
+              {archivedAt ? (
+                <Button variant="secondary" onClick={restoreMatch}>
+                  استعادة من الأرشيف
+                </Button>
+              ) : (
+                <Button variant="secondary" onClick={archiveMatch}>
+                  نقل إلى الأرشيف
+                </Button>
+              )}
+            </div>
+          )}
         </Card>
       </div>
 
