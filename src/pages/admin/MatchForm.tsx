@@ -156,7 +156,7 @@ export function MatchForm() {
   const [lineup, setLineup] = useState<Lineup>({ home: [], away: [] })
   const [sourceLinks, setSourceLinks] = useState<SourceLinkRow[]>([])
   const [photo, setPhoto] = useState<string | null>(null)
-  const [archivedAt, setArchivedAt] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const [quick, setQuick] = useState<{
     entity: QuickEntity
@@ -297,7 +297,6 @@ export function MatchForm() {
       setNotes(m.notes ?? '')
       setVerification(m.verification_status ?? 'under_review')
       setPhoto(m.photo_url ?? null)
-      setArchivedAt(m.deleted_at ?? null)
       if (m.competition_season_id) {
         const { data: cs } = await supabase
           .from('competition_seasons')
@@ -544,32 +543,22 @@ export function MatchForm() {
     return null
   }
 
-  // Soft delete: hide from the public, keep the record (spec §54).
-  async function archiveMatch() {
+  async function deleteMatch() {
     if (!id) return
-    const { error } = await supabase
-      .from('matches')
-      .update({ deleted_at: new Date().toISOString() })
-      .eq('id', id)
+    // Remove the match; child goals/appearances/subs cascade. Source links are
+    // not a real FK, so clear them explicitly.
+    await supabase
+      .from('source_links')
+      .delete()
+      .eq('entity_type', 'match')
+      .eq('entity_id', id)
+    const { error } = await supabase.from('matches').delete().eq('id', id)
     if (error) {
       setSaveError(error.message)
       return
     }
     queryClient.invalidateQueries({ queryKey: ['matches'] })
     navigate('/admin/matches')
-  }
-  async function restoreMatch() {
-    if (!id) return
-    const { error } = await supabase
-      .from('matches')
-      .update({ deleted_at: null })
-      .eq('id', id)
-    if (error) {
-      setSaveError(error.message)
-      return
-    }
-    setArchivedAt(null)
-    queryClient.invalidateQueries({ queryKey: ['matches'] })
   }
 
   async function onSave(mode: 'draft' | 'publish' | 'again' = 'publish') {
@@ -1108,11 +1097,6 @@ export function MatchForm() {
               تم الحفظ تلقائيًا · {lastSavedAt}
             </p>
           )}
-          {archivedAt && (
-            <p className="mb-2 rounded bg-zinc-100 px-2 py-1 text-xs text-zinc-500">
-              هذه المباراة في الأرشيف (غير ظاهرة للعامة).
-            </p>
-          )}
           {saveError && (
             <p className="mb-3 text-sm text-red-600">{saveError}</p>
           )}
@@ -1142,19 +1126,35 @@ export function MatchForm() {
 
           {isEdit && (
             <div className="mt-4 border-t border-zinc-100 pt-3">
-              {archivedAt ? (
-                <Button variant="secondary" onClick={restoreMatch}>
-                  استعادة من الأرشيف
-                </Button>
-              ) : (
-                <Button variant="secondary" onClick={archiveMatch}>
-                  نقل إلى الأرشيف
-                </Button>
-              )}
+              <Button variant="danger" onClick={() => setConfirmDelete(true)}>
+                حذف المباراة
+              </Button>
             </div>
           )}
         </Card>
       </div>
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <Card className="w-full max-w-sm">
+            <h2 className="text-lg font-bold text-zinc-800">تأكيد الحذف</h2>
+            <p className="mt-2 text-sm text-zinc-600">
+              حذف هذه المباراة نهائيًا مع أهدافها وتشكيلتها؟ لا يمكن التراجع.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmDelete(false)}
+              >
+                إلغاء
+              </Button>
+              <Button variant="danger" onClick={deleteMatch}>
+                حذف نهائي
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
 
       {quick && (
         <QuickCreateModal

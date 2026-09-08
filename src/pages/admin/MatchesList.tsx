@@ -1,8 +1,7 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
-import { Button, EmptyState, Select, Spinner } from '@/components/ui'
+import { Button, EmptyState, Spinner } from '@/components/ui'
 
 interface MatchRow {
   id: string
@@ -11,7 +10,6 @@ interface MatchRow {
   away_score: number | null
   status: string
   verification_status: string
-  deleted_at: string | null
   home: { name_ar: string } | null
   away: { name_ar: string } | null
 }
@@ -33,15 +31,13 @@ const verification: Record<string, { label: string; cls: string }> = {
 }
 
 export function MatchesList() {
-  const [view, setView] = useState<'active' | 'archived'>('active')
-
   const { data, isLoading } = useQuery({
     queryKey: ['matches'],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('matches')
         .select(
-          'id, match_date, home_score, away_score, status, verification_status, deleted_at, home:home_team_id(name_ar), away:away_team_id(name_ar)',
+          'id, match_date, home_score, away_score, status, verification_status, home:home_team_id(name_ar), away:away_team_id(name_ar)',
         )
         .order('match_date', { ascending: false })
         .limit(200)
@@ -50,9 +46,7 @@ export function MatchesList() {
     },
   })
 
-  const rows = (data ?? []).filter((m) =>
-    view === 'archived' ? m.deleted_at : !m.deleted_at,
-  )
+  const rows = data ?? []
 
   return (
     <div className="flex flex-col gap-4">
@@ -63,24 +57,10 @@ export function MatchesList() {
         </Link>
       </div>
 
-      <Select
-        value={view}
-        onChange={(e) => setView(e.target.value as 'active' | 'archived')}
-        className="sm:w-56"
-      >
-        <option value="active">المباريات النشطة</option>
-        <option value="archived">الأرشيف</option>
-      </Select>
-
       {isLoading ? (
         <Spinner />
       ) : rows.length === 0 ? (
-        <EmptyState
-          title={
-            view === 'archived' ? 'لا مباريات مؤرشفة' : 'لا توجد مباريات بعد'
-          }
-          hint={view === 'active' ? 'ابدأ بإضافة أول مباراة' : undefined}
-        />
+        <EmptyState title="لا توجد مباريات بعد" hint="ابدأ بإضافة أول مباراة" />
       ) : (
         <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
           {rows.map((m) => (
