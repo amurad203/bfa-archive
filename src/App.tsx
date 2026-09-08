@@ -8,6 +8,12 @@ import { Login } from '@/pages/Login'
 import { MatchDetail } from '@/pages/public/MatchDetail'
 import { SearchPage } from '@/pages/public/SearchPage'
 import {
+  SeasonsPage,
+  SeasonDetail,
+  SourcesPage,
+  ExternalPage,
+} from '@/pages/public/browse'
+import {
   ClubsPage,
   ClubDetail,
   PlayersPage,
@@ -51,6 +57,10 @@ export default function App() {
             <Route path="clubs" element={<ClubsPage />} />
             <Route path="clubs/:id" element={<ClubDetail />} />
             <Route path="national-teams" element={<NationalTeamsPage />} />
+            <Route path="seasons" element={<SeasonsPage />} />
+            <Route path="seasons/:id" element={<SeasonDetail />} />
+            <Route path="sources" element={<SourcesPage />} />
+            <Route path="external" element={<ExternalPage />} />
             <Route path="players" element={<PlayersPage />} />
             <Route path="players/:id" element={<PlayerDetail />} />
             <Route path="matches/:id" element={<MatchDetail />} />

@@ -1,0 +1,297 @@
+import { useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { supabase } from '@/lib/supabase'
+import { normalizeAr } from '@/lib/normalize'
+import { Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
+
+// Shared compact match-row list.
+function MatchRows({ matches }: { matches: any[] }) {
+  if (matches.length === 0) return <EmptyState title="لا مباريات مسجّلة بعد" />
+  return (
+    <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      {matches.map((m) => (
+        <li key={m.id}>
+          <Link
+            to={`/matches/${m.id}`}
+            className="flex min-h-12 items-center justify-between px-4 text-sm hover:bg-zinc-50"
+          >
+            <span className="ltr-nums text-xs text-zinc-400">
+              {m.match_date}
+            </span>
+            <span className="text-zinc-800">
+              {m.home?.name_ar}
+              {m.status === 'played' ? (
+                <span className="ltr-nums mx-2 font-bold text-brand-700">
+                  {m.home_score} : {m.away_score}
+                </span>
+              ) : (
+                <span className="mx-2 text-zinc-400">ضد</span>
+              )}
+              {m.away?.name_ar}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const matchSelect =
+  'id, match_date, status, home_score, away_score, home:home_team_id(name_ar), away:away_team_id(name_ar)'
+
+// ---------------------------------------------------------------------------
+// Seasons
+// ---------------------------------------------------------------------------
+export function SeasonsPage() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['public-seasons'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('seasons')
+        .select('id, label')
+        .order('label', { ascending: false })
+      if (error) throw error
+      return data as { id: string; label: string }[]
+    },
+  })
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-bold text-zinc-800">المواسم</h1>
+      {isLoading ? (
+        <Spinner />
+      ) : (
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {(data ?? []).map((s) => (
+            <li key={s.id}>
+              <Link
+                to={`/seasons/${s.id}`}
+                className="ltr-nums flex min-h-12 items-center justify-center rounded-lg border border-zinc-200 bg-white text-sm font-medium text-zinc-800 hover:border-brand-300"
+              >
+                {s.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+export function SeasonDetail() {
+  const { id } = useParams()
+  const { data, isLoading } = useQuery({
+    queryKey: ['public-season', id],
+    queryFn: async () => {
+      const { data: season } = await supabase
+        .from('seasons')
+        .select('label')
+        .eq('id', id!)
+        .single()
+      const { data: matches } = await supabase
+        .from('matches')
+        .select(matchSelect)
+        .eq('season_id', id!)
+        .order('match_date', { ascending: false })
+        .limit(200)
+      return { season: season as any, matches: (matches ?? []) as any[] }
+    },
+  })
+  if (isLoading) return <Spinner />
+  if (!data?.season)
+    return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="ltr-nums text-xl font-bold text-zinc-800">
+        موسم {data.season.label}
+      </h1>
+      <MatchRows matches={data.matches} />
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Sources
+// ---------------------------------------------------------------------------
+const sourceTypeLabels: Record<string, string> = {
+  newspaper: 'صحيفة',
+  book: 'كتاب',
+  photo: 'صورة',
+  archive_photo: 'صورة أرشيفية',
+  website: 'موقع',
+  link: 'رابط',
+  pdf: 'PDF',
+  video: 'فيديو',
+  document: 'وثيقة',
+  interview: 'مقابلة',
+}
+
+export function SourcesPage() {
+  const [q, setQ] = useState('')
+  const [type, setType] = useState('')
+  const { data, isLoading } = useQuery({
+    queryKey: ['public-sources'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('sources')
+        .select('id, title, author, publication, source_type, url')
+        .order('title')
+      if (error) throw error
+      return data as any[]
+    },
+  })
+  const nq = normalizeAr(q)
+  const items = (data ?? []).filter((s) => {
+    if (type && s.source_type !== type) return false
+    return !nq || normalizeAr(s.title).includes(nq)
+  })
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-bold text-zinc-800">المصادر</h1>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Input
+          placeholder="بحث…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <Select
+          value={type}
+          onChange={(e) => setType(e.target.value)}
+          className="sm:w-48"
+        >
+          <option value="">كل الأنواع</option>
+          {Object.entries(sourceTypeLabels).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </Select>
+      </div>
+      {isLoading ? (
+        <Spinner />
+      ) : items.length === 0 ? (
+        <EmptyState title="لا توجد مصادر" />
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {items.map((s) => (
+            <li key={s.id}>
+              <Card>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-medium text-zinc-800">{s.title}</p>
+                    <p className="text-xs text-zinc-500">
+                      {[s.author, s.publication].filter(Boolean).join(' · ')}
+                    </p>
+                    {s.url && (
+                      <a
+                        href={s.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        dir="ltr"
+                        className="text-xs text-brand-700 hover:underline"
+                      >
+                        {s.url}
+                      </a>
+                    )}
+                  </div>
+                  <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600">
+                    {sourceTypeLabels[s.source_type] ?? s.source_type}
+                  </span>
+                </div>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// External participations — matches in non-local competitions.
+// ---------------------------------------------------------------------------
+export function ExternalPage() {
+  const [scope, setScope] = useState('')
+  const { data, isLoading } = useQuery({
+    queryKey: ['public-external'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('matches')
+        .select(
+          `${matchSelect}, cs:competition_season_id(competition:competition_id(name_ar, scope))`,
+        )
+        .order('match_date', { ascending: false })
+        .limit(300)
+      if (error) throw error
+      // Keep only matches whose competition is not local/friendly.
+      return (data as any[]).filter((m) => {
+        const s = m.cs?.competition?.scope
+        return s && s !== 'local' && s !== 'friendly'
+      })
+    },
+  })
+  const scopeLabels: Record<string, string> = {
+    gulf: 'خليجي',
+    arab: 'عربي',
+    asian: 'آسيوي',
+    world: 'عالمي',
+  }
+  const items = useMemo(
+    () =>
+      (data ?? []).filter((m) => !scope || m.cs?.competition?.scope === scope),
+    [data, scope],
+  )
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-bold text-zinc-800">المشاركات الخارجية</h1>
+      <Select
+        value={scope}
+        onChange={(e) => setScope(e.target.value)}
+        className="sm:w-48"
+      >
+        <option value="">كل النطاقات</option>
+        {Object.entries(scopeLabels).map(([v, l]) => (
+          <option key={v} value={v}>
+            {l}
+          </option>
+        ))}
+      </Select>
+      {isLoading ? (
+        <Spinner />
+      ) : items.length === 0 ? (
+        <EmptyState
+          title="لا مشاركات خارجية بعد"
+          hint="ستظهر هنا مباريات الأندية والمنتخبات في البطولات الخليجية والعربية والآسيوية"
+        />
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {items.map((m) => (
+            <li key={m.id}>
+              <Link to={`/matches/${m.id}`}>
+                <Card className="hover:border-brand-300">
+                  <p className="mb-1 text-xs text-zinc-500">
+                    {m.cs?.competition?.name_ar}
+                  </p>
+                  <p className="text-sm text-zinc-800">
+                    {m.home?.name_ar}
+                    {m.status === 'played' ? (
+                      <span className="ltr-nums mx-2 font-bold text-brand-700">
+                        {m.home_score} : {m.away_score}
+                      </span>
+                    ) : (
+                      <span className="mx-2 text-zinc-400">ضد</span>
+                    )}
+                    {m.away?.name_ar}
+                    <span className="ltr-nums ms-2 text-xs text-zinc-400">
+                      {m.match_date}
+                    </span>
+                  </p>
+                </Card>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
