@@ -895,7 +895,7 @@ export function MatchForm() {
           </Card>
         )}
 
-        {section === 'national_team' && (
+        {
           <Card>
             <h2 className="mb-3 font-bold text-zinc-700">
               التشكيلة والتبديلات
@@ -929,7 +929,7 @@ export function MatchForm() {
               />
             </div>
           </Card>
-        )}
+        }
 
         <Card>
           <h2 className="mb-3 font-bold text-zinc-700">صورة المباراة</h2>
