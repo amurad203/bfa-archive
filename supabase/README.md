@@ -1,0 +1,56 @@
+# Database
+
+Plain Postgres migrations in `migrations/`, applied in filename order. They run
+on Supabase via the CLI or by pasting into the SQL editor.
+
+## With the Supabase CLI
+
+```bash
+supabase link --project-ref <your-project-ref>
+supabase db push
+```
+
+## Without the CLI
+
+Open the Supabase dashboard → SQL Editor and run each file in `migrations/` in
+order (0001 → 0007).
+
+## Migration map
+
+| File | Contents |
+|------|----------|
+| 0001 | Extensions (`pgcrypto`, `pg_trgm`) + `normalize_ar()` + role helpers |
+| 0002 | Enum types |
+| 0003 | Tables (with the schema fixes — see below) |
+| 0004 | Indexes (trigram name search + FK lookups) |
+| 0005 | Row-Level Security policies + auth-user → profile trigger |
+| 0006 | Aggregate views + `mv_player_career_totals` |
+| 0007 | Seed reference data (countries subset, seasons, clubs, national teams, stadiums, competitions) |
+
+## Schema fixes applied on top of the spec
+
+These came out of the pre-build analysis:
+
+- **Penalty shootouts** — `matches.home_pens` / `away_pens` + `decided_by` enum,
+  kept out of `goals` so top-scorer stats never count shootout kicks.
+- **Score provenance** — `matches.score_is_awarded` distinguishes an awarded
+  walkover score from one played on the pitch.
+- **Points deductions** — `standings.points_adjustment` + `adjustment_reason`.
+- **Two-legged ties** — optional `ties` table + `matches.tie_id`.
+- **Name history** — optional `team_name_history` so old match pages can show a
+  club's period-correct name.
+- **Soft delete** — `deleted_at` on `matches`, `goals`, `appearances`,
+  `substitutions` (honors the "never lose data" non-negotiable); public reads
+  hide deleted rows, editors can still see/restore them.
+- **Role escalation guard** — trigger blocks non-admins from changing their own
+  `profiles.role`.
+- **Arabic search** — `normalize_ar()` + trigram indexes instead of a
+  non-existent built-in `arabic` FTS config.
+
+## After first setup
+
+Create your own user in Supabase Auth, then promote it in the SQL editor:
+
+```sql
+update profiles set role = 'admin' where id = '<your-auth-user-id>';
+```

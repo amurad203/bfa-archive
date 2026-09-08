@@ -1,0 +1,97 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { PublicLayout } from '@/components/PublicLayout'
+import { AdminLayout } from '@/components/AdminLayout'
+import { ProtectedRoute } from '@/components/ProtectedRoute'
+import { RequireSession } from '@/components/RequireSession'
+import { Home } from '@/pages/Home'
+import { Login } from '@/pages/Login'
+import { MatchDetail } from '@/pages/public/MatchDetail'
+import { SearchPage } from '@/pages/public/SearchPage'
+import {
+  ClubsPage,
+  ClubDetail,
+  PlayersPage,
+  PlayerDetail,
+} from '@/pages/public/pages'
+import { NotFound } from '@/pages/NotFound'
+import { Dashboard } from '@/pages/admin/Dashboard'
+import { TeamsList } from '@/pages/admin/TeamsList'
+import { TeamForm } from '@/pages/admin/TeamForm'
+import { MatchesList } from '@/pages/admin/MatchesList'
+import { MatchForm } from '@/pages/admin/MatchForm'
+import {
+  PlayersList,
+  PlayerForm,
+  CoachesList,
+  CoachForm,
+  StadiumsList,
+  StadiumForm,
+  CompetitionsList,
+  CompetitionForm,
+  SeasonsList,
+  SeasonForm,
+  SourcesList,
+  SourceForm,
+} from '@/pages/admin/entities'
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Login is the only route reachable without a session. */}
+        <Route path="/login" element={<Login />} />
+
+        {/* Everything else requires an authenticated account. */}
+        <Route element={<RequireSession />}>
+          {/* Browse (any logged-in account) */}
+          <Route element={<PublicLayout />}>
+            <Route index element={<Home />} />
+            <Route path="search" element={<SearchPage />} />
+            <Route path="clubs" element={<ClubsPage />} />
+            <Route path="clubs/:id" element={<ClubDetail />} />
+            <Route path="players" element={<PlayersPage />} />
+            <Route path="players/:id" element={<PlayerDetail />} />
+            <Route path="matches/:id" element={<MatchDetail />} />
+          </Route>
+
+          {/* Admin (editor/admin only) */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<Dashboard />} />
+              <Route path="teams" element={<TeamsList />} />
+              <Route path="teams/new" element={<TeamForm />} />
+              <Route path="teams/:id/edit" element={<TeamForm />} />
+              <Route path="matches" element={<MatchesList />} />
+              <Route path="matches/new" element={<MatchForm />} />
+              <Route path="matches/:id/edit" element={<MatchForm />} />
+              <Route path="players" element={<PlayersList />} />
+              <Route path="players/new" element={<PlayerForm />} />
+              <Route path="players/:id/edit" element={<PlayerForm />} />
+              <Route path="coaches" element={<CoachesList />} />
+              <Route path="coaches/new" element={<CoachForm />} />
+              <Route path="coaches/:id/edit" element={<CoachForm />} />
+              <Route path="stadiums" element={<StadiumsList />} />
+              <Route path="stadiums/new" element={<StadiumForm />} />
+              <Route path="stadiums/:id/edit" element={<StadiumForm />} />
+              <Route path="competitions" element={<CompetitionsList />} />
+              <Route path="competitions/new" element={<CompetitionForm />} />
+              <Route
+                path="competitions/:id/edit"
+                element={<CompetitionForm />}
+              />
+              <Route path="seasons" element={<SeasonsList />} />
+              <Route path="seasons/new" element={<SeasonForm />} />
+              <Route path="seasons/:id/edit" element={<SeasonForm />} />
+              <Route path="sources" element={<SourcesList />} />
+              <Route path="sources/new" element={<SourceForm />} />
+              <Route path="sources/:id/edit" element={<SourceForm />} />
+            </Route>
+          </Route>
+        </Route>
+
+        <Route path="/404" element={<NotFound />} />
+        <Route path="*" element={<Navigate to="/404" replace />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}

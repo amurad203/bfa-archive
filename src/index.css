@@ -1,0 +1,35 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    'Cairo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Brand palette — Bahrain red as primary accent */
+  --color-brand-50: #fef2f2;
+  --color-brand-100: #fee2e2;
+  --color-brand-500: #d81f2a;
+  --color-brand-600: #c01824;
+  --color-brand-700: #9f131d;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+body {
+  margin: 0;
+  background: #f7f7f8;
+  color: #18181b;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Keep numbers, scores, and dates rendering LTR inside RTL text. */
+.ltr-nums {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+}

@@ -1,0 +1,403 @@
+import { EntityListPage } from '@/components/EntityListPage'
+import {
+  GenericEntityForm,
+  type FieldDef,
+} from '@/components/GenericEntityForm'
+
+// ---------------------------------------------------------------------------
+// Players
+// ---------------------------------------------------------------------------
+const positionOpts = [
+  { value: 'GK', label: 'حارس' },
+  { value: 'DF', label: 'دفاع' },
+  { value: 'MF', label: 'وسط' },
+  { value: 'FW', label: 'هجوم' },
+]
+const footOpts = [
+  { value: 'right', label: 'يمنى' },
+  { value: 'left', label: 'يسرى' },
+  { value: 'both', label: 'كلتاهما' },
+]
+const playerFields: FieldDef[] = [
+  {
+    name: 'name_ar',
+    label: 'الاسم بالعربية',
+    type: 'text',
+    required: true,
+    full: true,
+  },
+  { name: 'name_en', label: 'الاسم بالإنجليزية', type: 'text', dir: 'ltr' },
+  { name: 'known_as', label: 'الشهرة', type: 'text' },
+  { name: 'nationality_country_code', label: 'الجنسية', type: 'country' },
+  { name: 'second_nationality_code', label: 'جنسية ثانية', type: 'country' },
+  {
+    name: 'date_of_birth',
+    label: 'تاريخ الميلاد',
+    type: 'date',
+    hint: 'اتركه فارغًا إن لم يكن معروفًا',
+  },
+  { name: 'position', label: 'المركز', type: 'select', options: positionOpts },
+  {
+    name: 'preferred_foot',
+    label: 'القدم المفضلة',
+    type: 'select',
+    options: footOpts,
+  },
+  { name: 'height_cm', label: 'الطول (سم)', type: 'number' },
+  {
+    name: 'photo_url',
+    label: 'رابط الصورة',
+    type: 'text',
+    dir: 'ltr',
+    full: true,
+  },
+  { name: 'notes', label: 'ملاحظات', type: 'textarea', full: true },
+]
+
+export function PlayersList() {
+  return (
+    <EntityListPage
+      title="اللاعبون"
+      table="players"
+      select="id, name_ar, name_en, known_as"
+      orderBy="name_ar"
+      addPath="/admin/players/new"
+      editPath={(id) => `/admin/players/${id}/edit`}
+      queryKey="players-list"
+      toItem={(r) => ({
+        id: r.id as string,
+        primary: r.name_ar as string,
+        secondary: (r.name_en as string) ?? (r.known_as as string) ?? null,
+      })}
+    />
+  )
+}
+export function PlayerForm() {
+  return (
+    <GenericEntityForm
+      table="players"
+      listKey="players-list"
+      listPath="/admin/players"
+      titleNew="إضافة لاعب"
+      titleEdit="تعديل لاعب"
+      nameField="name_ar"
+      fields={playerFields}
+    />
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Coaches
+// ---------------------------------------------------------------------------
+const coachFields: FieldDef[] = [
+  {
+    name: 'name_ar',
+    label: 'الاسم بالعربية',
+    type: 'text',
+    required: true,
+    full: true,
+  },
+  { name: 'name_en', label: 'الاسم بالإنجليزية', type: 'text', dir: 'ltr' },
+  { name: 'nationality_country_code', label: 'الجنسية', type: 'country' },
+  { name: 'date_of_birth', label: 'تاريخ الميلاد', type: 'date' },
+  {
+    name: 'photo_url',
+    label: 'رابط الصورة',
+    type: 'text',
+    dir: 'ltr',
+    full: true,
+  },
+  { name: 'notes', label: 'ملاحظات', type: 'textarea', full: true },
+]
+export function CoachesList() {
+  return (
+    <EntityListPage
+      title="المدربون"
+      table="coaches"
+      select="id, name_ar, name_en"
+      orderBy="name_ar"
+      addPath="/admin/coaches/new"
+      editPath={(id) => `/admin/coaches/${id}/edit`}
+      queryKey="coaches-list"
+      toItem={(r) => ({
+        id: r.id as string,
+        primary: r.name_ar as string,
+        secondary: (r.name_en as string) ?? null,
+      })}
+    />
+  )
+}
+export function CoachForm() {
+  return (
+    <GenericEntityForm
+      table="coaches"
+      listKey="coaches-list"
+      listPath="/admin/coaches"
+      titleNew="إضافة مدرب"
+      titleEdit="تعديل مدرب"
+      nameField="name_ar"
+      fields={coachFields}
+    />
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Stadiums
+// ---------------------------------------------------------------------------
+const surfaceOpts = [
+  { value: 'grass', label: 'عشب طبيعي' },
+  { value: 'turf', label: 'عشب صناعي' },
+]
+const stadiumFields: FieldDef[] = [
+  {
+    name: 'name_ar',
+    label: 'الاسم بالعربية',
+    type: 'text',
+    required: true,
+    full: true,
+  },
+  { name: 'name_en', label: 'الاسم بالإنجليزية', type: 'text', dir: 'ltr' },
+  { name: 'city', label: 'المدينة', type: 'text' },
+  { name: 'country_code', label: 'الدولة', type: 'country' },
+  {
+    name: 'capacity',
+    label: 'السعة',
+    type: 'number',
+    hint: 'اتركها فارغة إن لم تكن معروفة',
+  },
+  { name: 'surface', label: 'الأرضية', type: 'select', options: surfaceOpts },
+  { name: 'opened_year', label: 'سنة الافتتاح', type: 'number' },
+  { name: 'notes', label: 'ملاحظات', type: 'textarea', full: true },
+]
+export function StadiumsList() {
+  return (
+    <EntityListPage
+      title="الملاعب"
+      table="stadiums"
+      select="id, name_ar, name_en, city"
+      orderBy="name_ar"
+      addPath="/admin/stadiums/new"
+      editPath={(id) => `/admin/stadiums/${id}/edit`}
+      queryKey="stadiums-list"
+      toItem={(r) => ({
+        id: r.id as string,
+        primary: r.name_ar as string,
+        secondary: (r.city as string) ?? null,
+      })}
+    />
+  )
+}
+export function StadiumForm() {
+  return (
+    <GenericEntityForm
+      table="stadiums"
+      listKey="stadiums-list"
+      listPath="/admin/stadiums"
+      titleNew="إضافة ملعب"
+      titleEdit="تعديل ملعب"
+      nameField="name_ar"
+      fields={stadiumFields}
+    />
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Competitions
+// ---------------------------------------------------------------------------
+const compTypeOpts = [
+  { value: 'league', label: 'دوري' },
+  { value: 'cup', label: 'كأس' },
+  { value: 'super_cup', label: 'سوبر' },
+  { value: 'tournament', label: 'بطولة' },
+  { value: 'qualifier', label: 'تصفيات' },
+  { value: 'friendly', label: 'ودية' },
+]
+const scopeOpts = [
+  { value: 'local', label: 'محلي' },
+  { value: 'gulf', label: 'خليجي' },
+  { value: 'arab', label: 'عربي' },
+  { value: 'asian', label: 'آسيوي' },
+  { value: 'world', label: 'عالمي' },
+  { value: 'friendly', label: 'ودي' },
+]
+const competitionFields: FieldDef[] = [
+  {
+    name: 'name_ar',
+    label: 'الاسم بالعربية',
+    type: 'text',
+    required: true,
+    full: true,
+  },
+  { name: 'name_en', label: 'الاسم بالإنجليزية', type: 'text', dir: 'ltr' },
+  { name: 'organizer', label: 'المنظّم', type: 'text' },
+  {
+    name: 'competition_type',
+    label: 'النوع',
+    type: 'select',
+    options: compTypeOpts,
+    required: true,
+  },
+  {
+    name: 'scope',
+    label: 'النطاق',
+    type: 'select',
+    options: scopeOpts,
+    required: true,
+  },
+  {
+    name: 'logo_url',
+    label: 'رابط الشعار',
+    type: 'text',
+    dir: 'ltr',
+    full: true,
+  },
+  { name: 'notes', label: 'ملاحظات', type: 'textarea', full: true },
+]
+export function CompetitionsList() {
+  return (
+    <EntityListPage
+      title="البطولات"
+      table="competitions"
+      select="id, name_ar, name_en, scope"
+      orderBy="name_ar"
+      addPath="/admin/competitions/new"
+      editPath={(id) => `/admin/competitions/${id}/edit`}
+      queryKey="competitions-list"
+      toItem={(r) => ({
+        id: r.id as string,
+        primary: r.name_ar as string,
+        badge: scopeOpts.find((s) => s.value === r.scope)?.label ?? null,
+      })}
+    />
+  )
+}
+export function CompetitionForm() {
+  return (
+    <GenericEntityForm
+      table="competitions"
+      listKey="competitions-list"
+      listPath="/admin/competitions"
+      titleNew="إضافة بطولة"
+      titleEdit="تعديل بطولة"
+      nameField="name_ar"
+      fields={competitionFields}
+    />
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Seasons
+// ---------------------------------------------------------------------------
+const seasonFields: FieldDef[] = [
+  {
+    name: 'label',
+    label: 'الموسم',
+    type: 'text',
+    required: true,
+    dir: 'ltr',
+    hint: 'مثال: 2024-2025',
+    full: true,
+  },
+  { name: 'start_date', label: 'تاريخ البداية', type: 'date' },
+  { name: 'end_date', label: 'تاريخ النهاية', type: 'date' },
+  { name: 'notes', label: 'ملاحظات', type: 'textarea', full: true },
+]
+export function SeasonsList() {
+  return (
+    <EntityListPage
+      title="المواسم"
+      table="seasons"
+      select="id, label"
+      orderBy="label"
+      addPath="/admin/seasons/new"
+      editPath={(id) => `/admin/seasons/${id}/edit`}
+      queryKey="seasons-list"
+      toItem={(r) => ({ id: r.id as string, primary: r.label as string })}
+    />
+  )
+}
+export function SeasonForm() {
+  return (
+    <GenericEntityForm
+      table="seasons"
+      listKey="seasons-list"
+      listPath="/admin/seasons"
+      titleNew="إضافة موسم"
+      titleEdit="تعديل موسم"
+      nameField="label"
+      fields={seasonFields}
+    />
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Sources
+// ---------------------------------------------------------------------------
+const sourceTypeOpts = [
+  { value: 'newspaper', label: 'صحيفة' },
+  { value: 'book', label: 'كتاب' },
+  { value: 'photo', label: 'صورة' },
+  { value: 'archive_photo', label: 'صورة أرشيفية' },
+  { value: 'website', label: 'موقع' },
+  { value: 'link', label: 'رابط' },
+  { value: 'pdf', label: 'PDF' },
+  { value: 'video', label: 'فيديو' },
+  { value: 'document', label: 'وثيقة' },
+  { value: 'interview', label: 'مقابلة' },
+]
+const sourceFields: FieldDef[] = [
+  { name: 'title', label: 'العنوان', type: 'text', required: true, full: true },
+  {
+    name: 'source_type',
+    label: 'النوع',
+    type: 'select',
+    options: sourceTypeOpts,
+    required: true,
+  },
+  { name: 'author', label: 'المؤلف', type: 'text' },
+  { name: 'publication', label: 'الناشر / الصحيفة', type: 'text' },
+  { name: 'publication_date', label: 'تاريخ النشر', type: 'date' },
+  { name: 'language', label: 'اللغة', type: 'text', dir: 'ltr' },
+  { name: 'url', label: 'الرابط', type: 'text', dir: 'ltr', full: true },
+  {
+    name: 'file_path',
+    label: 'مسار الملف',
+    type: 'text',
+    dir: 'ltr',
+    full: true,
+  },
+  { name: 'notes', label: 'ملاحظات', type: 'textarea', full: true },
+]
+export function SourcesList() {
+  return (
+    <EntityListPage
+      title="المصادر"
+      table="sources"
+      select="id, title, source_type, publication"
+      orderBy="title"
+      addPath="/admin/sources/new"
+      editPath={(id) => `/admin/sources/${id}/edit`}
+      queryKey="sources-list"
+      toItem={(r) => ({
+        id: r.id as string,
+        primary: r.title as string,
+        secondary: (r.publication as string) ?? null,
+        badge:
+          sourceTypeOpts.find((s) => s.value === r.source_type)?.label ?? null,
+      })}
+    />
+  )
+}
+export function SourceForm() {
+  return (
+    <GenericEntityForm
+      table="sources"
+      listKey="sources-list"
+      listPath="/admin/sources"
+      titleNew="إضافة مصدر"
+      titleEdit="تعديل مصدر"
+      nameField="title"
+      fields={sourceFields}
+    />
+  )
+}

@@ -1,0 +1,257 @@
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '@/lib/supabase'
+import { useCountries } from '@/lib/refData'
+import { Button, Card, Field, Input, Select, Spinner, Textarea } from './ui'
+
+export type FieldDef = {
+  name: string
+  label: string
+  type: 'text' | 'textarea' | 'number' | 'select' | 'country' | 'date'
+  required?: boolean
+  hint?: string
+  dir?: 'rtl' | 'ltr'
+  options?: { value: string; label: string }[]
+  /** Full width even in a 2-col grid. */
+  full?: boolean
+}
+
+interface Props {
+  table: string
+  listKey: string
+  listPath: string
+  titleNew: string
+  titleEdit: string
+  fields: FieldDef[]
+  /** Column used as the delete-confirm display name. */
+  nameField: string
+}
+
+export function GenericEntityForm({
+  table,
+  listKey,
+  listPath,
+  titleNew,
+  titleEdit,
+  fields,
+  nameField,
+}: Props) {
+  const { id } = useParams()
+  const isEdit = Boolean(id)
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { data: countries } = useCountries()
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const { data: existing, isLoading } = useQuery({
+    queryKey: [listKey, id],
+    enabled: isEdit,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from(table)
+        .select('*')
+        .eq('id', id!)
+        .single()
+      if (error) throw error
+      return data as Record<string, unknown>
+    },
+  })
+
+  useEffect(() => {
+    if (existing) {
+      const next: Record<string, string> = {}
+      for (const f of fields) {
+        const v = existing[f.name]
+        next[f.name] = v == null ? '' : String(v)
+      }
+      setValues(next)
+    } else if (!isEdit) {
+      // Defaults for a new row.
+      const next: Record<string, string> = {}
+      for (const f of fields) {
+        next[f.name] = f.type === 'country' ? 'BH' : ''
+      }
+      setValues(next)
+    }
+  }, [existing, isEdit]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = useMutation({
+    mutationFn: async () => {
+      for (const f of fields) {
+        if (f.required && !values[f.name]?.trim()) {
+          throw new Error(`${f.label} مطلوب`)
+        }
+      }
+      const payload: Record<string, unknown> = {}
+      for (const f of fields) {
+        const raw = values[f.name]?.trim() ?? ''
+        payload[f.name] =
+          raw === '' ? null : f.type === 'number' ? Number(raw) : raw
+      }
+      if (isEdit) {
+        const { error } = await supabase
+          .from(table)
+          .update(payload)
+          .eq('id', id!)
+        if (error) throw error
+      } else {
+        const { error } = await supabase.from(table).insert(payload)
+        if (error) throw error
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [listKey] })
+      navigate(listPath)
+    },
+    onError: (e) => setError((e as Error).message),
+  })
+
+  const remove = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from(table).delete().eq('id', id!)
+      if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [listKey] })
+      navigate(listPath)
+    },
+    onError: (e) => setError((e as Error).message),
+  })
+
+  if (isEdit && isLoading) return <Spinner />
+
+  function set(name: string, v: string) {
+    setValues((prev) => ({ ...prev, [name]: v }))
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <h1 className="mb-4 text-xl font-bold text-zinc-800">
+        {isEdit ? titleEdit : titleNew}
+      </h1>
+      <Card>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            setError(null)
+            save.mutate()
+          }}
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        >
+          {fields.map((f) => (
+            <div key={f.name} className={f.full ? 'sm:col-span-2' : ''}>
+              <Field label={f.label} required={f.required} hint={f.hint}>
+                {f.type === 'textarea' ? (
+                  <Textarea
+                    value={values[f.name] ?? ''}
+                    onChange={(e) => set(f.name, e.target.value)}
+                  />
+                ) : f.type === 'select' ? (
+                  <Select
+                    value={values[f.name] ?? ''}
+                    onChange={(e) => set(f.name, e.target.value)}
+                  >
+                    <option value="">—</option>
+                    {f.options?.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </Select>
+                ) : f.type === 'country' ? (
+                  <Select
+                    value={values[f.name] ?? ''}
+                    onChange={(e) => set(f.name, e.target.value)}
+                  >
+                    <option value="">—</option>
+                    {(countries ?? []).map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.flag_emoji ? `${c.flag_emoji} ` : ''}
+                        {c.name_ar}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <Input
+                    type={
+                      f.type === 'number'
+                        ? 'number'
+                        : f.type === 'date'
+                          ? 'date'
+                          : 'text'
+                    }
+                    dir={
+                      f.dir ??
+                      (f.type === 'number' || f.type === 'date'
+                        ? 'ltr'
+                        : undefined)
+                    }
+                    value={values[f.name] ?? ''}
+                    onChange={(e) => set(f.name, e.target.value)}
+                  />
+                )}
+              </Field>
+            </div>
+          ))}
+
+          {error && (
+            <p className="text-sm text-red-600 sm:col-span-2">{error}</p>
+          )}
+
+          <div className="flex items-center justify-between pt-2 sm:col-span-2">
+            <div className="flex gap-2">
+              <Button type="submit" disabled={save.isPending}>
+                {save.isPending ? 'جارٍ الحفظ…' : 'حفظ'}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => navigate(listPath)}
+              >
+                إلغاء
+              </Button>
+            </div>
+            {isEdit && (
+              <Button
+                type="button"
+                variant="danger"
+                onClick={() => setConfirmDelete(true)}
+              >
+                حذف
+              </Button>
+            )}
+          </div>
+        </form>
+      </Card>
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <Card className="w-full max-w-sm">
+            <h2 className="text-lg font-bold text-zinc-800">تأكيد الحذف</h2>
+            <p className="mt-2 text-sm text-zinc-600">
+              هل تريد حذف «{values[nameField]}»؟
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmDelete(false)}
+              >
+                إلغاء
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => remove.mutate()}
+                disabled={remove.isPending}
+              >
+                {remove.isPending ? 'جارٍ الحذف…' : 'حذف نهائي'}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+    </div>
+  )
+}

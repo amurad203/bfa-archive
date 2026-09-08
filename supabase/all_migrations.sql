@@ -1,0 +1,1159 @@
+-- Combined migrations. Run once on a fresh project (idempotent-ish).
+
+-- >>> migrations/0001_extensions_and_helpers.sql
+-- 0001_extensions_and_helpers.sql
+-- Extensions and shared helper functions.
+
+-- gen_random_uuid()
+create extension if not exists pgcrypto;
+-- trigram search for Arabic/English names (typo-tolerant, substring-friendly)
+create extension if not exists pg_trgm;
+
+-- ---------------------------------------------------------------------------
+-- Arabic normalization
+--
+-- Postgres ships no built-in `arabic` FTS config, and Arabic name search must
+-- ignore tashkeel/tatweel and fold alef/ya/ta-marbuta variants. We normalize
+-- into a separate generated column and search that with pg_trgm — proper nouns
+-- want fuzzy matching, not stemming. This function is IMMUTABLE so it can back
+-- a GENERATED column and a trigram index.
+-- ---------------------------------------------------------------------------
+create or replace function normalize_ar(input text)
+returns text
+language sql
+immutable
+strict
+as $$
+  select lower(
+    btrim(
+      regexp_replace(
+        translate(
+          -- strip tashkeel (harakat, superscript alef) and tatweel
+          regexp_replace(coalesce(input, ''), E'[ً-ٰٟـ]', '', 'g'),
+          -- fold: أإآٱ→ا, ى→ي, ة→ه, ؤ→و, ئ→ي, ء→(removed)
+          E'أإآٱىةؤئء',
+          E'اااايهوي'
+        ),
+        '\s+', ' ', 'g'
+      )
+    )
+  );
+$$;
+
+-- Auto-maintain updated_at on any table that has the column.
+create or replace function set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+-- NOTE: the role helpers current_user_role() / is_editor_or_admin() depend on
+-- the profiles table and are defined in 0005_rls.sql, after profiles exists.
+
+-- >>> migrations/0002_enums.sql
+-- 0002_enums.sql
+-- All enum types used by the schema.
+
+create type team_type as enum ('club', 'national_team');
+create type age_category as enum ('senior', 'olympic', 'u23', 'u20', 'u17', 'u15', 'other');
+create type player_position as enum ('GK', 'DF', 'MF', 'FW');
+create type preferred_foot as enum ('right', 'left', 'both');
+
+create type competition_type as enum ('league', 'cup', 'super_cup', 'tournament', 'qualifier', 'friendly');
+create type competition_scope as enum ('local', 'gulf', 'arab', 'asian', 'world', 'friendly');
+
+create type match_status as enum ('scheduled', 'played', 'postponed', 'cancelled', 'abandoned', 'walkover');
+create type verification_status as enum ('verified', 'under_review', 'conflicting');
+-- FIX (analysis §1): how a result was decided — needed to distinguish
+-- regulation / extra time / penalty shootout / walkover.
+create type decided_by as enum ('regulation', 'extra_time', 'penalties', 'walkover');
+
+create type goal_type as enum ('open_play', 'header', 'free_kick', 'penalty', 'own_goal', 'other');
+
+create type coach_role as enum ('head', 'interim', 'assistant', 'caretaker');
+
+create type source_type as enum (
+  'newspaper', 'book', 'photo', 'link', 'pdf', 'website',
+  'video', 'document', 'interview', 'archive_photo'
+);
+
+create type linkable_entity as enum (
+  'match', 'goal', 'appearance', 'substitution', 'player', 'team',
+  'coach', 'stadium', 'competition', 'competition_season', 'season'
+);
+
+create type user_role as enum ('viewer', 'editor', 'admin');
+
+create type stadium_surface as enum ('grass', 'turf');
+
+-- >>> migrations/0003_schema.sql
+-- 0003_schema.sql
+-- Core archive schema. Conventions:
+--   * uuid PKs via gen_random_uuid()
+--   * created_at / updated_at on every table (updated_at via trigger, §end)
+--   * created_by on user-generated rows
+--   * deleted_at (soft delete) on the mutable archive tables — FIX (analysis §3):
+--     the spec's "never lose data" non-negotiable had no schema support.
+
+-- ===========================================================================
+-- Reference data
+-- ===========================================================================
+
+create table countries (
+  code text primary key,                 -- ISO 3166-1 alpha-2
+  name_ar text not null,
+  name_en text,
+  flag_emoji text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table seasons (
+  id uuid primary key default gen_random_uuid(),
+  label text not null unique,            -- e.g. "2024-2025"
+  start_date date,
+  end_date date,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+create table stadiums (
+  id uuid primary key default gen_random_uuid(),
+  name_ar text not null,
+  name_ar_normalized text generated always as (normalize_ar(name_ar)) stored,
+  name_en text,
+  city text,
+  country_code text references countries default 'BH',
+  capacity int,
+  surface stadium_surface,
+  opened_year int,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+-- Clubs and national teams unified so matches/appearances join one entity.
+create table teams (
+  id uuid primary key default gen_random_uuid(),
+  name_ar text not null,
+  name_ar_normalized text generated always as (normalize_ar(name_ar)) stored,
+  name_en text,
+  short_name_ar text,
+  team_type team_type not null,
+  age_category age_category,             -- required for national teams (see constraint)
+  country_code text references countries default 'BH',
+  founded_year int,
+  home_stadium_id uuid references stadiums,
+  logo_url text,
+  colors jsonb,                          -- { primary, secondary }
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users,
+  constraint national_team_needs_age_category
+    check (team_type <> 'national_team' or age_category is not null)
+);
+
+-- FIX (analysis §1): clubs rename/merge over decades; a single name_ar rewrites
+-- history on old match pages. Optional history table; display name resolves by
+-- match date in the app layer.
+create table team_name_history (
+  id uuid primary key default gen_random_uuid(),
+  team_id uuid not null references teams on delete cascade,
+  name_ar text not null,
+  name_en text,
+  from_date date,
+  to_date date,
+  notes text,
+  created_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+create table players (
+  id uuid primary key default gen_random_uuid(),
+  name_ar text not null,
+  name_ar_normalized text generated always as (normalize_ar(name_ar)) stored,
+  name_en text,
+  known_as text,                         -- e.g. "أبو الأهداف"
+  nationality_country_code text references countries,
+  second_nationality_code text references countries,
+  date_of_birth date,                    -- nullable — never guess
+  position player_position,
+  preferred_foot preferred_foot,
+  height_cm int,
+  photo_url text,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+create table coaches (
+  id uuid primary key default gen_random_uuid(),
+  name_ar text not null,
+  name_ar_normalized text generated always as (normalize_ar(name_ar)) stored,
+  name_en text,
+  nationality_country_code text references countries,
+  date_of_birth date,
+  photo_url text,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+create table competitions (
+  id uuid primary key default gen_random_uuid(),
+  name_ar text not null,
+  name_ar_normalized text generated always as (normalize_ar(name_ar)) stored,
+  name_en text,
+  competition_type competition_type not null,
+  scope competition_scope not null,
+  organizer text,                        -- 'BFA', 'AFC', 'UAFA', ...
+  logo_url text,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+-- A competition instance in a specific season.
+create table competition_seasons (
+  id uuid primary key default gen_random_uuid(),
+  competition_id uuid not null references competitions,
+  season_id uuid not null references seasons,
+  format text,                           -- 'round_robin_2legs', 'knockout', ...
+  champion_team_id uuid references teams,
+  runner_up_team_id uuid references teams,
+  top_scorer_player_id uuid references players,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users,
+  unique (competition_id, season_id)
+);
+
+-- ===========================================================================
+-- Matches and match events
+-- ===========================================================================
+
+-- FIX (analysis §1): two-legged ties (Gulf/Asian club competitions) need the
+-- legs linked and an aggregate winner. Optional — a match with no tie_id is a
+-- standalone fixture.
+create table ties (
+  id uuid primary key default gen_random_uuid(),
+  competition_season_id uuid references competition_seasons,
+  stage text,
+  team_a_id uuid references teams,
+  team_b_id uuid references teams,
+  aggregate_winner_team_id uuid references teams,
+  decided_by decided_by,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+create table matches (
+  id uuid primary key default gen_random_uuid(),
+  season_id uuid references seasons,
+  competition_season_id uuid references competition_seasons, -- null for pure friendlies
+  tie_id uuid references ties,                               -- null unless part of a 2-legged tie
+  stage text,                            -- 'group_a', 'round_16', 'final', 'matchday_10' ...
+  match_date date not null,
+  kickoff_time time,
+  home_team_id uuid not null references teams,
+  away_team_id uuid not null references teams,
+  home_score int,
+  away_score int,
+  home_score_ht int,
+  away_score_ht int,
+  -- FIX (analysis §1): penalty shootout result, kept separate from goals so
+  -- top-scorer stats never count shootout kicks.
+  home_pens int,
+  away_pens int,
+  decided_by decided_by,
+  -- FIX (analysis §1): distinguish an awarded score (e.g. 3-0 walkover) from
+  -- one actually played.
+  score_is_awarded boolean not null default false,
+  stadium_id uuid references stadiums,
+  is_neutral_venue boolean not null default false,
+  home_coach_id uuid references coaches,
+  away_coach_id uuid references coaches,
+  attendance int,
+  referee_name text,
+  status match_status not null default 'scheduled',
+  verification_status verification_status not null default 'under_review',
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users,
+  deleted_at timestamptz,
+  constraint teams_differ check (home_team_id <> away_team_id)
+);
+
+create table goals (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references matches on delete cascade,
+  team_id uuid not null references teams,   -- credited team (own goals credit the opponent)
+  scorer_player_id uuid references players, -- nullable — unknown scorer
+  assist_player_id uuid references players,
+  minute int,                               -- nullable — never guess
+  stoppage_minute int,                      -- 45+2 -> minute=45, stoppage=2
+  goal_type goal_type,
+  is_penalty boolean not null default false,
+  is_own_goal boolean not null default false,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users,
+  deleted_at timestamptz
+);
+
+-- One row per player per match.
+create table appearances (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references matches on delete cascade,
+  team_id uuid not null references teams,
+  player_id uuid not null references players,
+  is_starter boolean not null default true,
+  shirt_number int,
+  position text,                         -- position in this specific match
+  minute_in int,
+  minute_out int,
+  minutes_played int,
+  participated_minute_unknown boolean not null default false,
+  yellow_card_minute int,
+  second_yellow_minute int,
+  red_card_minute int,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users,
+  deleted_at timestamptz,
+  unique (match_id, player_id)
+);
+
+create table substitutions (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references matches on delete cascade,
+  team_id uuid not null references teams,
+  minute int,
+  stoppage_minute int,
+  player_out_id uuid references players,
+  player_in_id uuid references players,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users,
+  deleted_at timestamptz
+);
+
+-- ===========================================================================
+-- Affiliations and standings
+-- ===========================================================================
+
+create table coaching_stints (
+  id uuid primary key default gen_random_uuid(),
+  coach_id uuid not null references coaches,
+  team_id uuid not null references teams,
+  start_date date,
+  end_date date,
+  role coach_role not null default 'head',
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+create table player_team_affiliations (
+  id uuid primary key default gen_random_uuid(),
+  player_id uuid not null references players,
+  team_id uuid not null references teams,
+  start_date date,
+  end_date date,
+  shirt_number int,
+  transfer_type text,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+-- Historical league tables — stored even where match data is incomplete.
+create table standings (
+  id uuid primary key default gen_random_uuid(),
+  competition_season_id uuid not null references competition_seasons,
+  team_id uuid not null references teams,
+  position int,
+  played int,
+  wins int,
+  draws int,
+  losses int,
+  goals_for int,
+  goals_against int,
+  points int,
+  -- FIX (analysis §1): explain any deduction so points can differ from
+  -- 3*wins+draws without looking like a data error.
+  points_adjustment int not null default 0,
+  adjustment_reason text,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users,
+  unique (competition_season_id, team_id)
+);
+
+-- ===========================================================================
+-- Sources
+-- ===========================================================================
+
+create table sources (
+  id uuid primary key default gen_random_uuid(),
+  source_type source_type not null,
+  title text not null,
+  author text,
+  publication text,
+  publication_date date,
+  url text,
+  file_path text,
+  language text,                         -- 'ar', 'en', ...
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+-- Polymorphic attachment. entity_id is intentionally not a real FK; integrity
+-- is validated in the app layer (see analysis §3).
+create table source_links (
+  id uuid primary key default gen_random_uuid(),
+  source_id uuid not null references sources on delete cascade,
+  entity_type linkable_entity not null,
+  entity_id uuid not null,
+  snippet text,
+  page_or_timestamp text,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users
+);
+
+-- ===========================================================================
+-- Auth-adjacent
+-- ===========================================================================
+
+create table profiles (
+  id uuid primary key references auth.users on delete cascade,
+  display_name text,
+  role user_role not null default 'viewer',
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Auto-save. One active draft per user (see unique index below).
+create table match_drafts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade,
+  draft_json jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+create unique index one_draft_per_user on match_drafts (user_id);
+
+-- ===========================================================================
+-- updated_at triggers
+-- ===========================================================================
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'countries','seasons','stadiums','teams','players','coaches',
+    'competitions','competition_seasons','ties','matches','goals',
+    'appearances','substitutions','coaching_stints','player_team_affiliations',
+    'standings','sources','source_links','profiles'
+  ]
+  loop
+    execute format(
+      'create trigger set_updated_at before update on %I
+         for each row execute function set_updated_at()', t);
+  end loop;
+end $$;
+
+-- >>> migrations/0004_indexes.sql
+-- 0004_indexes.sql
+-- Trigram indexes for name search (analysis §4) + hot-path FK lookups.
+
+-- Trigram on normalized Arabic names — typo-tolerant fuzzy search.
+create index teams_name_ar_trgm on teams using gin (name_ar_normalized gin_trgm_ops);
+create index players_name_ar_trgm on players using gin (name_ar_normalized gin_trgm_ops);
+create index coaches_name_ar_trgm on coaches using gin (name_ar_normalized gin_trgm_ops);
+create index stadiums_name_ar_trgm on stadiums using gin (name_ar_normalized gin_trgm_ops);
+create index competitions_name_ar_trgm on competitions using gin (name_ar_normalized gin_trgm_ops);
+
+-- English names too, where present.
+create index teams_name_en_trgm on teams using gin (name_en gin_trgm_ops);
+create index players_name_en_trgm on players using gin (name_en gin_trgm_ops);
+
+-- source_links: fast lookup on entity pages.
+create index source_links_entity on source_links (entity_type, entity_id);
+create index source_links_source on source_links (source_id);
+
+-- Match browsing / joins.
+create index matches_date on matches (match_date);
+create index matches_competition_season on matches (competition_season_id);
+create index matches_home_team on matches (home_team_id);
+create index matches_away_team on matches (away_team_id);
+create index matches_tie on matches (tie_id);
+create index matches_not_deleted on matches (match_date) where deleted_at is null;
+
+create index goals_match on goals (match_id);
+create index goals_scorer on goals (scorer_player_id);
+create index appearances_match on appearances (match_id);
+create index appearances_player on appearances (player_id);
+create index substitutions_match on substitutions (match_id);
+
+create index competition_seasons_season on competition_seasons (season_id);
+create index standings_competition_season on standings (competition_season_id);
+create index coaching_stints_coach on coaching_stints (coach_id);
+create index player_team_affiliations_player on player_team_affiliations (player_id);
+
+-- >>> migrations/0005_rls.sql
+-- 0005_rls.sql
+-- Row-Level Security. Public site reads with the anon key; writes require the
+-- editor/admin role from profiles (analysis §8).
+
+-- Role helpers (defined here, after profiles exists — a SQL function's body is
+-- validated at creation time, so it cannot reference profiles any earlier).
+-- SECURITY DEFINER so policies can call them without recursing into the
+-- profiles policy.
+create or replace function current_user_role()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select role::text from public.profiles where id = auth.uid();
+$$;
+
+create or replace function is_editor_or_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(public.current_user_role() in ('editor', 'admin'), false);
+$$;
+
+-- Auto-create a profile row for every new auth user (default role: viewer).
+create or replace function handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, display_name)
+  values (new.id, coalesce(new.raw_user_meta_data->>'display_name', new.email))
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function handle_new_user();
+
+-- ---------------------------------------------------------------------------
+-- Group A: public archive tables — anyone reads, editors/admins write.
+-- ---------------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'countries','seasons','stadiums','teams','team_name_history','players',
+    'coaches','competitions','competition_seasons','ties','coaching_stints',
+    'player_team_affiliations','standings','sources','source_links'
+  ]
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format(
+      'create policy "public read" on %I for select using (true)', t);
+    execute format(
+      'create policy "editor insert" on %I for insert with check (is_editor_or_admin())', t);
+    execute format(
+      'create policy "editor update" on %I for update using (is_editor_or_admin()) with check (is_editor_or_admin())', t);
+    execute format(
+      'create policy "editor delete" on %I for delete using (is_editor_or_admin())', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Group B: soft-deletable tables — public sees non-deleted rows; editors see
+-- and manage everything (so deletes can be reviewed/restored).
+-- ---------------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array['matches','goals','appearances','substitutions']
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format(
+      'create policy "public read live" on %I for select using (deleted_at is null or is_editor_or_admin())', t);
+    execute format(
+      'create policy "editor insert" on %I for insert with check (is_editor_or_admin())', t);
+    execute format(
+      'create policy "editor update" on %I for update using (is_editor_or_admin()) with check (is_editor_or_admin())', t);
+    execute format(
+      'create policy "editor delete" on %I for delete using (is_editor_or_admin())', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- profiles: user reads/updates own row; admin reads/updates all.
+-- ---------------------------------------------------------------------------
+alter table profiles enable row level security;
+
+create policy "read own or admin" on profiles for select
+  using (id = auth.uid() or current_user_role() = 'admin');
+
+create policy "update own basic" on profiles for update
+  using (id = auth.uid())
+  with check (id = auth.uid());
+
+create policy "admin manage profiles" on profiles for all
+  using (current_user_role() = 'admin')
+  with check (current_user_role() = 'admin');
+
+-- Prevent privilege escalation: a non-admin cannot change their own role
+-- through the "update own basic" policy.
+create or replace function guard_profile_role()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- Block an authenticated non-admin from changing roles. When auth.uid() is
+  -- null the change comes from the service role / SQL editor (a trusted admin
+  -- context, and the only way to bootstrap the first admin), so allow it.
+  if new.role is distinct from old.role
+     and auth.uid() is not null
+     and coalesce(current_user_role(), 'viewer') <> 'admin' then
+    raise exception 'only admins can change roles';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger profiles_guard_role
+  before update on profiles
+  for each row execute function guard_profile_role();
+
+-- ---------------------------------------------------------------------------
+-- match_drafts: strictly per-user.
+-- ---------------------------------------------------------------------------
+alter table match_drafts enable row level security;
+
+create policy "own drafts" on match_drafts for all
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+-- >>> migrations/0006_views.sql
+-- 0006_views.sql
+-- Aggregates computed from raw facts (analysis §6 / spec §6).
+-- security_invoker=on so underlying-table RLS applies to the querying role.
+
+-- Per (player, team, season): appearances, starts, minutes, goals, cards.
+create view v_player_stats
+with (security_invoker = on) as
+select
+  a.player_id,
+  a.team_id,
+  m.season_id,
+  count(*)                                             as appearances,
+  count(*) filter (where a.is_starter)                as starts,
+  count(*) filter (where not a.is_starter)            as sub_apps,
+  sum(coalesce(a.minutes_played, 0))                  as minutes,
+  count(*) filter (where a.yellow_card_minute is not null)               as yellows,
+  count(*) filter (where a.red_card_minute is not null
+                     or a.second_yellow_minute is not null)              as reds,
+  coalesce(sum(g.goals), 0)                           as goals
+from appearances a
+join matches m on m.id = a.match_id and m.deleted_at is null
+left join lateral (
+  select count(*) as goals
+  from goals g
+  where g.match_id = a.match_id
+    and g.scorer_player_id = a.player_id
+    and g.is_own_goal = false
+    and g.deleted_at is null
+) g on true
+where a.deleted_at is null
+group by a.player_id, a.team_id, m.season_id;
+
+-- Per competition_season: player goal counts (excludes own goals).
+create view v_top_scorers
+with (security_invoker = on) as
+select
+  m.competition_season_id,
+  g.scorer_player_id as player_id,
+  count(*) as goals
+from goals g
+join matches m on m.id = g.match_id and m.deleted_at is null
+where g.is_own_goal = false
+  and g.scorer_player_id is not null
+  and g.deleted_at is null
+  and m.competition_season_id is not null
+group by m.competition_season_id, g.scorer_player_id;
+
+-- Symmetric head-to-head: one row per (team, opponent).
+create view v_team_head_to_head
+with (security_invoker = on) as
+with per_team as (
+  select home_team_id as team_id, away_team_id as opponent_id,
+         home_score as gf, away_score as ga
+  from matches
+  where status = 'played' and deleted_at is null
+    and home_score is not null and away_score is not null
+  union all
+  select away_team_id, home_team_id, away_score, home_score
+  from matches
+  where status = 'played' and deleted_at is null
+    and home_score is not null and away_score is not null
+)
+select
+  team_id, opponent_id,
+  count(*)                          as played,
+  count(*) filter (where gf > ga)   as wins,
+  count(*) filter (where gf = ga)   as draws,
+  count(*) filter (where gf < ga)   as losses,
+  sum(gf)                           as goals_for,
+  sum(ga)                           as goals_against
+from per_team
+group by team_id, opponent_id;
+
+-- Per (coach, team): W/D/L record.
+create view v_coach_stats
+with (security_invoker = on) as
+with per as (
+  select home_coach_id as coach_id, home_team_id as team_id,
+         home_score as gf, away_score as ga
+  from matches
+  where status = 'played' and deleted_at is null and home_coach_id is not null
+    and home_score is not null and away_score is not null
+  union all
+  select away_coach_id, away_team_id, away_score, home_score
+  from matches
+  where status = 'played' and deleted_at is null and away_coach_id is not null
+    and home_score is not null and away_score is not null
+)
+select
+  coach_id, team_id,
+  count(*)                          as matches,
+  count(*) filter (where gf > ga)   as wins,
+  count(*) filter (where gf = ga)   as draws,
+  count(*) filter (where gf < ga)   as losses,
+  sum(gf)                           as goals_for,
+  sum(ga)                           as goals_against
+from per
+group by coach_id, team_id;
+
+-- All-time totals per player. Materialized because it fans out over the whole
+-- archive; refreshed via refresh_player_career_totals() rather than on every
+-- write (analysis §3 — per-write concurrent refresh would contend under load).
+create materialized view mv_player_career_totals as
+select
+  player_id,
+  sum(appearances) as appearances,
+  sum(starts)      as starts,
+  sum(sub_apps)    as sub_apps,
+  sum(minutes)     as minutes,
+  sum(goals)       as goals,
+  sum(yellows)     as yellows,
+  sum(reds)        as reds
+from v_player_stats
+group by player_id;
+
+create unique index mv_player_career_totals_pk on mv_player_career_totals (player_id);
+
+create or replace function refresh_player_career_totals()
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  refresh materialized view concurrently mv_player_career_totals;
+$$;
+
+-- Grants: anon/authenticated read the derived objects.
+grant select on v_player_stats, v_top_scorers, v_team_head_to_head,
+  v_coach_stats, mv_player_career_totals to anon, authenticated;
+
+-- >>> migrations/0007_seed.sql
+-- 0007_seed.sql
+-- Reference/seed data (spec §11). Idempotent where a unique key exists.
+-- NOTE: the full ~250-country ISO list is intended to load from a static JSON
+-- seed later; this seeds the football-relevant subset so the app is usable now.
+
+-- ---------------------------------------------------------------------------
+-- Countries (subset)
+-- ---------------------------------------------------------------------------
+insert into countries (code, name_ar, name_en, flag_emoji) values
+  ('BH', 'البحرين', 'Bahrain', '🇧🇭'),
+  ('SA', 'السعودية', 'Saudi Arabia', '🇸🇦'),
+  ('AE', 'الإمارات', 'United Arab Emirates', '🇦🇪'),
+  ('KW', 'الكويت', 'Kuwait', '🇰🇼'),
+  ('QA', 'قطر', 'Qatar', '🇶🇦'),
+  ('OM', 'عُمان', 'Oman', '🇴🇲'),
+  ('YE', 'اليمن', 'Yemen', '🇾🇪'),
+  ('IQ', 'العراق', 'Iraq', '🇮🇶'),
+  ('JO', 'الأردن', 'Jordan', '🇯🇴'),
+  ('SY', 'سوريا', 'Syria', '🇸🇾'),
+  ('LB', 'لبنان', 'Lebanon', '🇱🇧'),
+  ('PS', 'فلسطين', 'Palestine', '🇵🇸'),
+  ('EG', 'مصر', 'Egypt', '🇪🇬'),
+  ('LY', 'ليبيا', 'Libya', '🇱🇾'),
+  ('TN', 'تونس', 'Tunisia', '🇹🇳'),
+  ('DZ', 'الجزائر', 'Algeria', '🇩🇿'),
+  ('MA', 'المغرب', 'Morocco', '🇲🇦'),
+  ('SD', 'السودان', 'Sudan', '🇸🇩'),
+  ('IR', 'إيران', 'Iran', '🇮🇷'),
+  ('JP', 'اليابان', 'Japan', '🇯🇵'),
+  ('KR', 'كوريا الجنوبية', 'South Korea', '🇰🇷'),
+  ('CN', 'الصين', 'China', '🇨🇳'),
+  ('AU', 'أستراليا', 'Australia', '🇦🇺'),
+  ('TH', 'تايلاند', 'Thailand', '🇹🇭'),
+  ('IN', 'الهند', 'India', '🇮🇳'),
+  ('UZ', 'أوزبكستان', 'Uzbekistan', '🇺🇿'),
+  ('ID', 'إندونيسيا', 'Indonesia', '🇮🇩'),
+  ('MY', 'ماليزيا', 'Malaysia', '🇲🇾'),
+  ('BR', 'البرازيل', 'Brazil', '🇧🇷'),
+  ('AR', 'الأرجنتين', 'Argentina', '🇦🇷'),
+  ('FR', 'فرنسا', 'France', '🇫🇷'),
+  ('DE', 'ألمانيا', 'Germany', '🇩🇪'),
+  ('ES', 'إسبانيا', 'Spain', '🇪🇸'),
+  ('GB', 'بريطانيا', 'United Kingdom', '🇬🇧'),
+  ('PT', 'البرتغال', 'Portugal', '🇵🇹'),
+  ('IT', 'إيطاليا', 'Italy', '🇮🇹'),
+  ('NG', 'نيجيريا', 'Nigeria', '🇳🇬'),
+  ('GH', 'غانا', 'Ghana', '🇬🇭'),
+  ('SN', 'السنغال', 'Senegal', '🇸🇳'),
+  ('CM', 'الكاميرون', 'Cameroon', '🇨🇲')
+on conflict (code) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- Seasons 1970-1971 .. 2025-2026
+-- ---------------------------------------------------------------------------
+insert into seasons (label, start_date, end_date)
+select
+  y::text || '-' || (y + 1)::text,
+  make_date(y, 8, 1),
+  make_date(y + 1, 6, 30)
+from generate_series(1970, 2025) as y
+on conflict (label) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- Bahraini clubs (starter list — confirm/adjust with curator)
+-- ---------------------------------------------------------------------------
+insert into teams (name_ar, team_type, country_code)
+select v.name_ar, 'club'::team_type, 'BH'
+from (values
+  ('المحرق'), ('الرفاع'), ('النجمة'), ('المنامة'), ('الحد'),
+  ('البسيتين'), ('الشباب'), ('الأهلي'), ('الحالة'), ('مالكية'),
+  ('الرفاع الشرقي'), ('سترة'), ('الاتحاد'), ('البحرين'), ('التضامن'),
+  ('بني جمرة'), ('الخالدية'), ('قلالي'), ('عالي'), ('مدينة عيسى')
+) as v(name_ar)
+where not exists (
+  select 1 from teams t where t.name_ar = v.name_ar and t.team_type = 'club'
+);
+
+-- ---------------------------------------------------------------------------
+-- Bahrain national teams
+-- ---------------------------------------------------------------------------
+insert into teams (name_ar, name_en, team_type, age_category, country_code)
+select v.name_ar, v.name_en, 'national_team'::team_type, v.cat::age_category, 'BH'
+from (values
+  ('منتخب البحرين', 'Bahrain', 'senior'),
+  ('منتخب البحرين الأولمبي', 'Bahrain Olympic', 'olympic'),
+  ('منتخب البحرين تحت 23', 'Bahrain U23', 'u23'),
+  ('منتخب البحرين تحت 20', 'Bahrain U20', 'u20'),
+  ('منتخب البحرين تحت 17', 'Bahrain U17', 'u17')
+) as v(name_ar, name_en, cat)
+where not exists (
+  select 1 from teams t
+  where t.team_type = 'national_team' and t.age_category = v.cat::age_category
+    and t.country_code = 'BH'
+);
+
+-- ---------------------------------------------------------------------------
+-- Bahrain stadiums (names only — capacities left null; curator to confirm)
+-- ---------------------------------------------------------------------------
+insert into stadiums (name_ar, city, country_code)
+select v.name_ar, 'البحرين', 'BH'
+from (values
+  ('استاد البحرين الوطني'),
+  ('مدينة خليفة الرياضية'),
+  ('استاد النادي الأهلي'),
+  ('استاد المحرق'),
+  ('استاد الرفاع'),
+  ('استاد مدينة عيسى الوطني'),
+  ('استاد النجمة'),
+  ('ملعب نادي البحرين')
+) as v(name_ar)
+where not exists (select 1 from stadiums s where s.name_ar = v.name_ar);
+
+-- ---------------------------------------------------------------------------
+-- Common competitions
+-- ---------------------------------------------------------------------------
+insert into competitions (name_ar, competition_type, scope, organizer)
+select v.name_ar, v.ctype::competition_type, v.cscope::competition_scope, v.org
+from (values
+  ('الدوري الممتاز', 'league', 'local', 'BFA'),
+  ('كأس جلالة الملك', 'cup', 'local', 'BFA'),
+  ('كأس السوبر', 'super_cup', 'local', 'BFA'),
+  ('كأس الاتحاد', 'cup', 'local', 'BFA'),
+  ('دوري الدرجة الأولى', 'league', 'local', 'BFA'),
+  ('كأس الاتحاد الآسيوي', 'cup', 'asian', 'AFC'),
+  ('دوري أبطال آسيا', 'league', 'asian', 'AFC'),
+  ('كأس الخليج للأندية', 'cup', 'gulf', 'AGCFF'),
+  ('كأس محمد السادس للأندية', 'cup', 'arab', 'UAFA')
+) as v(name_ar, ctype, cscope, org)
+where not exists (
+  select 1 from competitions c where c.name_ar = v.name_ar
+);
+
+-- >>> migrations/0008_save_match.sql
+-- 0008_save_match.sql
+-- Atomic match save. Writes the match and all its children (goals, appearances,
+-- substitutions, source links) in a single transaction so a match is never left
+-- half-saved (spec §5 "single Postgres transaction"; analysis §3 "never lose
+-- data"). SECURITY INVOKER (default) so RLS still enforces editor/admin.
+--
+-- Payload shape (jsonb):
+-- {
+--   "id": uuid | null,                 -- null = insert, else update
+--   "match": { ...match columns... },
+--   "goals": [ { team_id, scorer_player_id, assist_player_id, minute,
+--                stoppage_minute, goal_type, is_penalty, is_own_goal, notes } ],
+--   "appearances": [ { team_id, player_id, is_starter, shirt_number, position,
+--                      minute_in, minute_out, minutes_played,
+--                      participated_minute_unknown, yellow_card_minute,
+--                      second_yellow_minute, red_card_minute, notes } ],
+--   "substitutions": [ { team_id, minute, stoppage_minute, player_out_id,
+--                        player_in_id, notes } ],
+--   "source_links": [ { source_id, snippet, page_or_timestamp } ]
+-- }
+
+create or replace function save_match(payload jsonb)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_id uuid := nullif(payload->>'id', '')::uuid;
+  m jsonb := payload->'match';
+  v_uid uuid := auth.uid();
+begin
+  if v_id is null then
+    insert into matches (
+      season_id, competition_season_id, tie_id, stage, match_date, kickoff_time,
+      home_team_id, away_team_id, home_score, away_score, home_score_ht,
+      away_score_ht, home_pens, away_pens, decided_by, score_is_awarded,
+      stadium_id, is_neutral_venue, home_coach_id, away_coach_id, attendance,
+      referee_name, status, verification_status, notes, created_by
+    )
+    values (
+      nullif(m->>'season_id','')::uuid,
+      nullif(m->>'competition_season_id','')::uuid,
+      nullif(m->>'tie_id','')::uuid,
+      nullif(m->>'stage',''),
+      (m->>'match_date')::date,
+      nullif(m->>'kickoff_time','')::time,
+      (m->>'home_team_id')::uuid,
+      (m->>'away_team_id')::uuid,
+      nullif(m->>'home_score','')::int,
+      nullif(m->>'away_score','')::int,
+      nullif(m->>'home_score_ht','')::int,
+      nullif(m->>'away_score_ht','')::int,
+      nullif(m->>'home_pens','')::int,
+      nullif(m->>'away_pens','')::int,
+      nullif(m->>'decided_by','')::decided_by,
+      coalesce((m->>'score_is_awarded')::boolean, false),
+      nullif(m->>'stadium_id','')::uuid,
+      coalesce((m->>'is_neutral_venue')::boolean, false),
+      nullif(m->>'home_coach_id','')::uuid,
+      nullif(m->>'away_coach_id','')::uuid,
+      nullif(m->>'attendance','')::int,
+      nullif(m->>'referee_name',''),
+      coalesce(nullif(m->>'status','')::match_status, 'scheduled'),
+      coalesce(nullif(m->>'verification_status','')::verification_status, 'under_review'),
+      nullif(m->>'notes',''),
+      v_uid
+    )
+    returning id into v_id;
+  else
+    update matches set
+      season_id = nullif(m->>'season_id','')::uuid,
+      competition_season_id = nullif(m->>'competition_season_id','')::uuid,
+      tie_id = nullif(m->>'tie_id','')::uuid,
+      stage = nullif(m->>'stage',''),
+      match_date = (m->>'match_date')::date,
+      kickoff_time = nullif(m->>'kickoff_time','')::time,
+      home_team_id = (m->>'home_team_id')::uuid,
+      away_team_id = (m->>'away_team_id')::uuid,
+      home_score = nullif(m->>'home_score','')::int,
+      away_score = nullif(m->>'away_score','')::int,
+      home_score_ht = nullif(m->>'home_score_ht','')::int,
+      away_score_ht = nullif(m->>'away_score_ht','')::int,
+      home_pens = nullif(m->>'home_pens','')::int,
+      away_pens = nullif(m->>'away_pens','')::int,
+      decided_by = nullif(m->>'decided_by','')::decided_by,
+      score_is_awarded = coalesce((m->>'score_is_awarded')::boolean, false),
+      stadium_id = nullif(m->>'stadium_id','')::uuid,
+      is_neutral_venue = coalesce((m->>'is_neutral_venue')::boolean, false),
+      home_coach_id = nullif(m->>'home_coach_id','')::uuid,
+      away_coach_id = nullif(m->>'away_coach_id','')::uuid,
+      attendance = nullif(m->>'attendance','')::int,
+      referee_name = nullif(m->>'referee_name',''),
+      status = coalesce(nullif(m->>'status','')::match_status, 'scheduled'),
+      verification_status = coalesce(nullif(m->>'verification_status','')::verification_status, 'under_review'),
+      notes = nullif(m->>'notes','')
+    where id = v_id;
+
+    -- Replace children (soft delete existing, then re-insert current set).
+    update goals set deleted_at = now() where match_id = v_id and deleted_at is null;
+    update appearances set deleted_at = now() where match_id = v_id and deleted_at is null;
+    update substitutions set deleted_at = now() where match_id = v_id and deleted_at is null;
+    delete from source_links where entity_type = 'match' and entity_id = v_id;
+  end if;
+
+  -- Goals
+  insert into goals (
+    match_id, team_id, scorer_player_id, assist_player_id, minute,
+    stoppage_minute, goal_type, is_penalty, is_own_goal, notes, created_by
+  )
+  select
+    v_id,
+    (g->>'team_id')::uuid,
+    nullif(g->>'scorer_player_id','')::uuid,
+    nullif(g->>'assist_player_id','')::uuid,
+    nullif(g->>'minute','')::int,
+    nullif(g->>'stoppage_minute','')::int,
+    nullif(g->>'goal_type','')::goal_type,
+    coalesce((g->>'is_penalty')::boolean, false),
+    coalesce((g->>'is_own_goal')::boolean, false),
+    nullif(g->>'notes',''),
+    v_uid
+  from jsonb_array_elements(coalesce(payload->'goals', '[]'::jsonb)) as g;
+
+  -- Appearances
+  insert into appearances (
+    match_id, team_id, player_id, is_starter, shirt_number, position,
+    minute_in, minute_out, minutes_played, participated_minute_unknown,
+    yellow_card_minute, second_yellow_minute, red_card_minute, notes, created_by
+  )
+  select
+    v_id,
+    (a->>'team_id')::uuid,
+    (a->>'player_id')::uuid,
+    coalesce((a->>'is_starter')::boolean, true),
+    nullif(a->>'shirt_number','')::int,
+    nullif(a->>'position',''),
+    nullif(a->>'minute_in','')::int,
+    nullif(a->>'minute_out','')::int,
+    nullif(a->>'minutes_played','')::int,
+    coalesce((a->>'participated_minute_unknown')::boolean, false),
+    nullif(a->>'yellow_card_minute','')::int,
+    nullif(a->>'second_yellow_minute','')::int,
+    nullif(a->>'red_card_minute','')::int,
+    nullif(a->>'notes',''),
+    v_uid
+  from jsonb_array_elements(coalesce(payload->'appearances', '[]'::jsonb)) as a;
+
+  -- Substitutions
+  insert into substitutions (
+    match_id, team_id, minute, stoppage_minute, player_out_id, player_in_id,
+    notes, created_by
+  )
+  select
+    v_id,
+    (s->>'team_id')::uuid,
+    nullif(s->>'minute','')::int,
+    nullif(s->>'stoppage_minute','')::int,
+    nullif(s->>'player_out_id','')::uuid,
+    nullif(s->>'player_in_id','')::uuid,
+    nullif(s->>'notes',''),
+    v_uid
+  from jsonb_array_elements(coalesce(payload->'substitutions', '[]'::jsonb)) as s;
+
+  -- Source links (entity_type = 'match')
+  insert into source_links (
+    source_id, entity_type, entity_id, snippet, page_or_timestamp, created_by
+  )
+  select
+    (sl->>'source_id')::uuid,
+    'match',
+    v_id,
+    nullif(sl->>'snippet',''),
+    nullif(sl->>'page_or_timestamp',''),
+    v_uid
+  from jsonb_array_elements(coalesce(payload->'source_links', '[]'::jsonb)) as sl;
+
+  return v_id;
+end;
+$$;
+
+-- >>> migrations/0009_private_read.sql
+-- 0009_private_read.sql
+-- Make the whole archive private: reads now require an authenticated user
+-- (any logged-in account). Replaces the earlier anon-readable policies.
+-- Writes still require editor/admin.
+
+-- Group A: public archive tables — was "public read" (using true).
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'countries','seasons','stadiums','teams','team_name_history','players',
+    'coaches','competitions','competition_seasons','ties','coaching_stints',
+    'player_team_affiliations','standings','sources','source_links'
+  ]
+  loop
+    execute format('drop policy if exists "public read" on %I', t);
+    execute format('drop policy if exists "authenticated read" on %I', t);
+    execute format(
+      'create policy "authenticated read" on %I for select
+         using (auth.uid() is not null)', t);
+  end loop;
+end $$;
+
+-- Group B: soft-deletable tables — was "public read live".
+do $$
+declare t text;
+begin
+  foreach t in array array['matches','goals','appearances','substitutions']
+  loop
+    execute format('drop policy if exists "public read live" on %I', t);
+    execute format('drop policy if exists "authenticated read live" on %I', t);
+    execute format(
+      'create policy "authenticated read live" on %I for select
+         using (auth.uid() is not null
+                and (deleted_at is null or is_editor_or_admin()))', t);
+  end loop;
+end $$;
+
+-- Materialized view is protected by GRANT (RLS doesn't apply): drop anon read.
+revoke select on mv_player_career_totals from anon;
