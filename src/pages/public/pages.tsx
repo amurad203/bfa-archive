@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { normalizeAr } from '@/lib/normalize'
 import { Card, EmptyState, Input, Spinner } from '@/components/ui'
 import { StoredImage } from '@/components/StoredImage'
+import { Tabs } from '@/components/Tabs'
 
 // ---------------------------------------------------------------------------
 // Shared: a searchable public list linking to detail pages.
@@ -101,31 +102,123 @@ export function NationalTeamsPage() {
 // ---------------------------------------------------------------------------
 // Club detail: info + match history.
 // ---------------------------------------------------------------------------
+function useClubMatches(id: string) {
+  return useQuery({
+    queryKey: ['club-matches', id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('matches')
+        .select(
+          'id, match_date, status, home_team_id, away_team_id, home_score, away_score, home:home_team_id(id, name_ar), away:away_team_id(id, name_ar)',
+        )
+        .or(`home_team_id.eq.${id},away_team_id.eq.${id}`)
+        .order('match_date', { ascending: false })
+        .limit(200)
+      return (data ?? []) as any[]
+    },
+  })
+}
+
+function ClubOverviewTab({ id }: { id: string }) {
+  const { data, isLoading } = useClubMatches(id)
+  if (isLoading) return <Spinner />
+  const rec = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 }
+  for (const m of data ?? []) {
+    if (m.status !== 'played' || m.home_score == null) continue
+    const home = m.home_team_id === id
+    const gf = (home ? m.home_score : m.away_score) ?? 0
+    const ga = (home ? m.away_score : m.home_score) ?? 0
+    rec.p++
+    rec.gf += gf
+    rec.ga += ga
+    if (gf > ga) rec.w++
+    else if (gf < ga) rec.l++
+    else rec.d++
+  }
+  return (
+    <Card>
+      <div className="grid grid-cols-3 gap-3 text-center sm:grid-cols-6">
+        <Stat label="مباريات" value={rec.p} />
+        <Stat label="فوز" value={rec.w} />
+        <Stat label="تعادل" value={rec.d} />
+        <Stat label="خسارة" value={rec.l} />
+        <Stat label="له" value={rec.gf} />
+        <Stat label="عليه" value={rec.ga} />
+      </div>
+    </Card>
+  )
+}
+
+function ClubMatchesTab({ id }: { id: string }) {
+  const { data, isLoading } = useClubMatches(id)
+  if (isLoading) return <Spinner />
+  return <MatchHistory matches={data ?? []} highlightId={id} />
+}
+
+function ClubScorersTab({ id }: { id: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['club-scorers', id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('goals')
+        .select('scorer_player_id, scorer:scorer_player_id(name_ar)')
+        .eq('team_id', id)
+        .eq('is_own_goal', false)
+        .is('deleted_at', null)
+        .not('scorer_player_id', 'is', null)
+      const counts = new Map<string, { name: string; goals: number }>()
+      for (const g of (data ?? []) as any[]) {
+        const pid = g.scorer_player_id as string
+        const cur = counts.get(pid) ?? {
+          name: g.scorer?.name_ar ?? '—',
+          goals: 0,
+        }
+        cur.goals++
+        counts.set(pid, cur)
+      }
+      return [...counts.entries()]
+        .map(([pid, v]) => ({ pid, ...v }))
+        .sort((a, b) => b.goals - a.goals)
+    },
+  })
+  if (isLoading) return <Spinner />
+  if ((data ?? []).length === 0)
+    return <EmptyState title="لا هدّافون موثّقون بعد" />
+  return (
+    <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      {(data ?? []).map((s, i) => (
+        <li key={s.pid}>
+          <Link
+            to={`/players/${s.pid}`}
+            className="flex min-h-12 items-center justify-between px-4 text-sm hover:bg-zinc-50"
+          >
+            <span className="text-zinc-800">
+              <span className="ltr-nums ms-2 text-zinc-400">{i + 1}.</span>
+              {s.name}
+            </span>
+            <span className="ltr-nums font-bold text-brand-700">{s.goals}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function ClubDetail() {
   const { id } = useParams()
-  const { data, isLoading } = useQuery({
+  const { data: t, isLoading } = useQuery({
     queryKey: ['public-club', id],
     queryFn: async () => {
-      const { data: team } = await supabase
+      const { data } = await supabase
         .from('teams')
         .select('*, stadium:home_stadium_id(name_ar)')
         .eq('id', id!)
         .single()
-      const { data: matches } = await supabase
-        .from('matches')
-        .select(
-          'id, match_date, status, home_score, away_score, home:home_team_id(id, name_ar), away:away_team_id(id, name_ar)',
-        )
-        .or(`home_team_id.eq.${id},away_team_id.eq.${id}`)
-        .order('match_date', { ascending: false })
-        .limit(50)
-      return { team: team as any, matches: (matches ?? []) as any[] }
+      return data as any
     },
   })
   if (isLoading) return <Spinner />
-  if (!data?.team)
-    return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
-  const t = data.team
+  if (!t) return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
   return (
     <div className="flex flex-col gap-5">
       <Card>
@@ -142,14 +235,38 @@ export function ClubDetail() {
             {t.name_en && <p className="text-sm text-zinc-400">{t.name_en}</p>}
           </div>
         </div>
-        <div className="mt-2 flex flex-wrap gap-4 text-sm text-zinc-600">
+        <div className="mt-2 flex flex-wrap items-center gap-4 text-sm text-zinc-600">
           {t.founded_year && (
             <span className="ltr-nums">تأسّس {t.founded_year}</span>
           )}
           {t.stadium && <span>{t.stadium.name_ar}</span>}
+          <Link
+            to={`/head-to-head?a=${id}`}
+            className="text-brand-700 hover:underline"
+          >
+            المواجهات المباشرة
+          </Link>
         </div>
       </Card>
-      <MatchHistory matches={data.matches} highlightId={id!} />
+      <Tabs
+        items={[
+          {
+            id: 'overview',
+            label: 'نظرة عامة',
+            render: () => <ClubOverviewTab id={id!} />,
+          },
+          {
+            id: 'matches',
+            label: 'المباريات',
+            render: () => <ClubMatchesTab id={id!} />,
+          },
+          {
+            id: 'scorers',
+            label: 'الهدّافون',
+            render: () => <ClubScorersTab id={id!} />,
+          },
+        ]}
+      />
     </div>
   )
 }
@@ -157,29 +274,179 @@ export function ClubDetail() {
 // ---------------------------------------------------------------------------
 // Player detail: info + career totals.
 // ---------------------------------------------------------------------------
+function PlayerOverviewTab({ id }: { id: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['player-overview', id],
+    queryFn: async () => {
+      const [{ data: totals }, { data: clubs }] = await Promise.all([
+        supabase
+          .from('mv_player_career_totals')
+          .select('*')
+          .eq('player_id', id)
+          .maybeSingle(),
+        supabase
+          .from('player_team_affiliations')
+          .select('id, start_date, end_date, team:team_id(id, name_ar)')
+          .eq('player_id', id)
+          .order('start_date', { nullsFirst: false }),
+      ])
+      return { totals: totals as any, clubs: (clubs ?? []) as any[] }
+    },
+  })
+  if (isLoading) return <Spinner />
+  const tt = data?.totals
+  return (
+    <div className="flex flex-col gap-4">
+      <Card>
+        <h2 className="mb-3 font-bold text-zinc-700">إحصائيات المسيرة</h2>
+        <div className="grid grid-cols-3 gap-3 text-center sm:grid-cols-4">
+          <Stat label="مباريات" value={tt?.appearances ?? 0} />
+          <Stat label="أساسي" value={tt?.starts ?? 0} />
+          <Stat label="أهداف" value={tt?.goals ?? 0} />
+          <Stat label="دقائق" value={tt?.minutes ?? 0} />
+        </div>
+        {!tt && (
+          <p className="mt-3 text-xs text-zinc-400">
+            لا إحصائيات بعد (قد تحتاج المواد الأولية للتحديث).
+          </p>
+        )}
+      </Card>
+      {(data?.clubs ?? []).length > 0 && (
+        <Card>
+          <h2 className="mb-3 font-bold text-zinc-700">تاريخ الأندية</h2>
+          <ul className="flex flex-col gap-1 text-sm">
+            {(data?.clubs ?? []).map((c) => (
+              <li key={c.id} className="flex items-center justify-between">
+                <Link
+                  to={`/clubs/${c.team?.id}`}
+                  className="text-zinc-800 hover:text-brand-700"
+                >
+                  {c.team?.name_ar}
+                </Link>
+                <span className="ltr-nums text-xs text-zinc-400">
+                  {c.start_date?.slice(0, 4) ?? '؟'} –{' '}
+                  {c.end_date?.slice(0, 4) ?? '…'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  )
+}
+
+function PlayerMatchesTab({ id }: { id: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['player-matches', id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('appearances')
+        .select(
+          'id, is_starter, match:match_id(id, match_date, status, home_score, away_score, home:home_team_id(name_ar), away:away_team_id(name_ar))',
+        )
+        .eq('player_id', id)
+        .is('deleted_at', null)
+      return ((data ?? []) as any[])
+        .filter((a) => a.match)
+        .sort((a, b) => (a.match.match_date < b.match.match_date ? 1 : -1))
+    },
+  })
+  if (isLoading) return <Spinner />
+  if ((data ?? []).length === 0)
+    return <EmptyState title="لا مشاركات موثّقة بعد" />
+  return (
+    <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      {(data ?? []).map((a) => (
+        <li key={a.id}>
+          <Link
+            to={`/matches/${a.match.id}`}
+            className="flex min-h-12 items-center justify-between px-4 text-sm hover:bg-zinc-50"
+          >
+            <span className="ltr-nums text-xs text-zinc-400">
+              {a.match.match_date}
+            </span>
+            <span className="text-zinc-800">
+              {a.match.home?.name_ar}
+              {a.match.status === 'played' ? (
+                <span className="ltr-nums mx-2 font-bold text-brand-700">
+                  {a.match.home_score} : {a.match.away_score}
+                </span>
+              ) : (
+                <span className="mx-2 text-zinc-400">ضد</span>
+              )}
+              {a.match.away?.name_ar}
+              {!a.is_starter && (
+                <span className="ms-2 text-xs text-zinc-400">(بديل)</span>
+              )}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function PlayerGoalsTab({ id }: { id: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['player-goals', id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('goals')
+        .select(
+          'id, minute, is_penalty, match:match_id(id, match_date, home:home_team_id(name_ar), away:away_team_id(name_ar))',
+        )
+        .eq('scorer_player_id', id)
+        .eq('is_own_goal', false)
+        .is('deleted_at', null)
+      return ((data ?? []) as any[])
+        .filter((g) => g.match)
+        .sort((a, b) => (a.match.match_date < b.match.match_date ? 1 : -1))
+    },
+  })
+  if (isLoading) return <Spinner />
+  if ((data ?? []).length === 0)
+    return <EmptyState title="لا أهداف موثّقة بعد" />
+  return (
+    <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      {(data ?? []).map((g) => (
+        <li key={g.id}>
+          <Link
+            to={`/matches/${g.match.id}`}
+            className="flex min-h-12 items-center justify-between px-4 text-sm hover:bg-zinc-50"
+          >
+            <span className="ltr-nums w-12 text-zinc-400">
+              {g.minute != null ? `'${g.minute}` : '—'}
+              {g.is_penalty ? ' (ركلة جزاء)' : ''}
+            </span>
+            <span className="text-zinc-800">
+              {g.match.home?.name_ar} ضد {g.match.away?.name_ar}
+              <span className="ltr-nums ms-2 text-xs text-zinc-400">
+                {g.match.match_date}
+              </span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function PlayerDetail() {
   const { id } = useParams()
-  const { data, isLoading } = useQuery({
+  const { data: p, isLoading } = useQuery({
     queryKey: ['public-player', id],
     queryFn: async () => {
-      const { data: player } = await supabase
+      const { data } = await supabase
         .from('players')
         .select('*, country:nationality_country_code(name_ar, flag_emoji)')
         .eq('id', id!)
         .single()
-      const { data: totals } = await supabase
-        .from('mv_player_career_totals')
-        .select('*')
-        .eq('player_id', id!)
-        .maybeSingle()
-      return { player: player as any, totals: totals as any }
+      return data as any
     },
   })
   if (isLoading) return <Spinner />
-  if (!data?.player)
-    return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
-  const p = data.player
-  const tt = data.totals
+  if (!p) return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
   return (
     <div className="flex flex-col gap-5">
       <Card>
@@ -207,20 +474,25 @@ export function PlayerDetail() {
           {p.position && <span>{p.position}</span>}
         </div>
       </Card>
-      <Card>
-        <h2 className="mb-3 font-bold text-zinc-700">إحصائيات المسيرة</h2>
-        <div className="grid grid-cols-3 gap-3 text-center sm:grid-cols-4">
-          <Stat label="مباريات" value={tt?.appearances ?? 0} />
-          <Stat label="أساسي" value={tt?.starts ?? 0} />
-          <Stat label="أهداف" value={tt?.goals ?? 0} />
-          <Stat label="دقائق" value={tt?.minutes ?? 0} />
-        </div>
-        {!tt && (
-          <p className="mt-3 text-xs text-zinc-400">
-            لا إحصائيات بعد (قد تحتاج المواد الأولية للتحديث).
-          </p>
-        )}
-      </Card>
+      <Tabs
+        items={[
+          {
+            id: 'overview',
+            label: 'نظرة عامة',
+            render: () => <PlayerOverviewTab id={id!} />,
+          },
+          {
+            id: 'matches',
+            label: 'المباريات',
+            render: () => <PlayerMatchesTab id={id!} />,
+          },
+          {
+            id: 'goals',
+            label: 'الأهداف',
+            render: () => <PlayerGoalsTab id={id!} />,
+          },
+        ]}
+      />
     </div>
   )
 }
