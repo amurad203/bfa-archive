@@ -81,6 +81,8 @@ export function PlayerForm() {
       titleNew="إضافة لاعب"
       titleEdit="تعديل لاعب"
       nameField="name_ar"
+      dedupeField="name_ar"
+      dedupeLink="/players"
       fields={playerFields}
     />
   )
@@ -136,6 +138,8 @@ export function CoachForm() {
       titleNew="إضافة مدرب"
       titleEdit="تعديل مدرب"
       nameField="name_ar"
+      dedupeField="name_ar"
+      dedupeLink="/coaches"
       fields={coachFields}
     />
   )

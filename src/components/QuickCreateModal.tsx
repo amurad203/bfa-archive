@@ -3,6 +3,16 @@ import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useCountries } from '@/lib/refData'
 import { Button, Card, Field, Input, Select } from './ui'
+import { DuplicateWarning } from './DuplicateWarning'
+
+// Tables (with name_ar_normalized) the duplicate check can run against.
+const dupeTable: Partial<Record<QuickEntity, string>> = {
+  team: 'teams',
+  player: 'players',
+  coach: 'coaches',
+  stadium: 'stadiums',
+  competition: 'competitions',
+}
 
 export type QuickEntity =
   'team' | 'player' | 'coach' | 'stadium' | 'competition' | 'source'
@@ -158,6 +168,10 @@ export function QuickCreateModal({
               autoFocus
             />
           </Field>
+
+          {dupeTable[entity] && (
+            <DuplicateWarning table={dupeTable[entity]!} value={nameAr} />
+          )}
 
           {entity === 'team' && (
             <Field label="النوع" required>

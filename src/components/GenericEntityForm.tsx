@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { useCountries } from '@/lib/refData'
 import { Button, Card, Field, Input, Select, Spinner, Textarea } from './ui'
 import { ImageUpload } from './ImageUpload'
+import { DuplicateWarning } from './DuplicateWarning'
 
 export type FieldDef = {
   name: string
@@ -29,6 +30,10 @@ interface Props {
   fields: FieldDef[]
   /** Column used as the delete-confirm display name. */
   nameField: string
+  /** Field to run duplicate detection on (needs a name_ar_normalized column). */
+  dedupeField?: string
+  /** Detail path base for duplicate matches (e.g. "/players"). */
+  dedupeLink?: string
 }
 
 export function GenericEntityForm({
@@ -39,6 +44,8 @@ export function GenericEntityForm({
   titleEdit,
   fields,
   nameField,
+  dedupeField,
+  dedupeLink,
 }: Props) {
   const { id } = useParams()
   const isEdit = Boolean(id)
@@ -204,6 +211,16 @@ export function GenericEntityForm({
                   />
                 )}
               </Field>
+              {f.name === dedupeField && (
+                <div className="mt-1">
+                  <DuplicateWarning
+                    table={table}
+                    value={values[f.name] ?? ''}
+                    excludeId={id}
+                    linkBase={dedupeLink}
+                  />
+                </div>
+              )}
             </div>
           ))}
 
