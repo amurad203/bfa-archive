@@ -33,6 +33,7 @@ import { TeamForm } from '@/pages/admin/TeamForm'
 import { MatchesList } from '@/pages/admin/MatchesList'
 import { MatchForm } from '@/pages/admin/MatchForm'
 import { ReviewQueue } from '@/pages/admin/ReviewQueue'
+import { ExportPage } from '@/pages/admin/ExportPage'
 import {
   PlayersList,
   PlayerForm,
@@ -111,6 +112,7 @@ export default function App() {
               <Route path="sources/new" element={<SourceForm />} />
               <Route path="sources/:id/edit" element={<SourceForm />} />
               <Route path="review" element={<ReviewQueue />} />
+              <Route path="export" element={<ExportPage />} />
             </Route>
           </Route>
         </Route>
