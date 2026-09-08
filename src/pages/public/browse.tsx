@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { normalizeAr } from '@/lib/normalize'
 import { Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
+import { PublicList } from './pages'
 
 // Shared compact match-row list.
 function MatchRows({ matches }: { matches: any[] }) {
@@ -39,6 +40,169 @@ function MatchRows({ matches }: { matches: any[] }) {
 
 const matchSelect =
   'id, match_date, status, home_score, away_score, home:home_team_id(name_ar), away:away_team_id(name_ar)'
+
+function StatRow({ items }: { items: { label: string; value: number }[] }) {
+  return (
+    <Card>
+      <div className="grid grid-cols-3 gap-3 text-center sm:grid-cols-6">
+        {items.map((s) => (
+          <div key={s.label}>
+            <p className="ltr-nums text-2xl font-extrabold text-brand-700">
+              {s.value}
+            </p>
+            <p className="text-xs text-zinc-500">{s.label}</p>
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Coaches
+// ---------------------------------------------------------------------------
+export function CoachesPage() {
+  return (
+    <PublicList
+      title="المدربون"
+      table="coaches"
+      detail={(id) => `/coaches/${id}`}
+    />
+  )
+}
+
+export function CoachDetail() {
+  const { id } = useParams()
+  const { data, isLoading } = useQuery({
+    queryKey: ['public-coach', id],
+    queryFn: async () => {
+      const [{ data: coach }, { data: stats }, { data: matches }] =
+        await Promise.all([
+          supabase
+            .from('coaches')
+            .select('*, country:nationality_country_code(name_ar, flag_emoji)')
+            .eq('id', id!)
+            .single(),
+          supabase.from('v_coach_stats').select('*').eq('coach_id', id!),
+          supabase
+            .from('matches')
+            .select(matchSelect)
+            .or(`home_coach_id.eq.${id},away_coach_id.eq.${id}`)
+            .order('match_date', { ascending: false })
+            .limit(200),
+        ])
+      return {
+        coach: coach as any,
+        stats: (stats ?? []) as any[],
+        matches: (matches ?? []) as any[],
+      }
+    },
+  })
+  if (isLoading) return <Spinner />
+  if (!data?.coach)
+    return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
+  const c = data.coach
+  const agg = data.stats.reduce(
+    (a, s) => ({
+      matches: a.matches + (s.matches ?? 0),
+      wins: a.wins + (s.wins ?? 0),
+      draws: a.draws + (s.draws ?? 0),
+      losses: a.losses + (s.losses ?? 0),
+    }),
+    { matches: 0, wins: 0, draws: 0, losses: 0 },
+  )
+  return (
+    <div className="flex flex-col gap-5">
+      <Card>
+        <h1 className="text-2xl font-extrabold text-zinc-800">{c.name_ar}</h1>
+        {c.country && (
+          <p className="mt-1 text-sm text-zinc-500">
+            {c.country.flag_emoji} {c.country.name_ar}
+          </p>
+        )}
+      </Card>
+      <StatRow
+        items={[
+          { label: 'مباريات', value: agg.matches },
+          { label: 'فوز', value: agg.wins },
+          { label: 'تعادل', value: agg.draws },
+          { label: 'خسارة', value: agg.losses },
+        ]}
+      />
+      <MatchRows matches={data.matches} />
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Stadiums
+// ---------------------------------------------------------------------------
+export function StadiumsPage() {
+  return (
+    <PublicList
+      title="الملاعب"
+      table="stadiums"
+      detail={(id) => `/stadiums/${id}`}
+    />
+  )
+}
+
+export function StadiumDetail() {
+  const { id } = useParams()
+  const { data, isLoading } = useQuery({
+    queryKey: ['public-stadium', id],
+    queryFn: async () => {
+      const [{ data: stadium }, { data: matches }] = await Promise.all([
+        supabase
+          .from('stadiums')
+          .select('*, country:country_code(name_ar, flag_emoji)')
+          .eq('id', id!)
+          .single(),
+        supabase
+          .from('matches')
+          .select(matchSelect)
+          .eq('stadium_id', id!)
+          .order('match_date', { ascending: false })
+          .limit(200),
+      ])
+      return { stadium: stadium as any, matches: (matches ?? []) as any[] }
+    },
+  })
+  if (isLoading) return <Spinner />
+  if (!data?.stadium)
+    return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
+  const s = data.stadium
+  const played = data.matches.filter(
+    (m) => m.status === 'played' && m.home_score != null,
+  )
+  const goals = played.reduce(
+    (n, m) => n + (m.home_score ?? 0) + (m.away_score ?? 0),
+    0,
+  )
+  return (
+    <div className="flex flex-col gap-5">
+      <Card>
+        <h1 className="text-2xl font-extrabold text-zinc-800">{s.name_ar}</h1>
+        <div className="mt-1 flex flex-wrap gap-4 text-sm text-zinc-500">
+          {s.city && <span>{s.city}</span>}
+          {s.country && (
+            <span>
+              {s.country.flag_emoji} {s.country.name_ar}
+            </span>
+          )}
+          {s.capacity && <span className="ltr-nums">سعة {s.capacity}</span>}
+        </div>
+      </Card>
+      <StatRow
+        items={[
+          { label: 'مباريات', value: data.matches.length },
+          { label: 'أهداف', value: goals },
+        ]}
+      />
+      <MatchRows matches={data.matches} />
+    </div>
+  )
+}
 
 // ---------------------------------------------------------------------------
 // Seasons

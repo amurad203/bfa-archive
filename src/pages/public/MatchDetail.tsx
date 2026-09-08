@@ -26,7 +26,7 @@ export function MatchDetail() {
            home_pens, away_pens, is_neutral_venue, notes, photo_url,
            verification_status,
            home:home_team_id(id, name_ar), away:away_team_id(id, name_ar),
-           stadium:stadium_id(name_ar),
+           stadium:stadium_id(id, name_ar),
            cs:competition_season_id(season:season_id(label), competition:competition_id(name_ar))`,
         )
         .eq('id', id!)
@@ -117,7 +117,17 @@ export function MatchDetail() {
         </div>
         <p className="mt-3 text-center text-xs text-zinc-400">
           <span className="ltr-nums">{m.match_date}</span>
-          {m.stadium ? ` · ${m.stadium.name_ar}` : ''}
+          {m.stadium && (
+            <>
+              {' · '}
+              <Link
+                to={`/stadiums/${m.stadium.id}`}
+                className="hover:text-brand-700"
+              >
+                {m.stadium.name_ar}
+              </Link>
+            </>
+          )}
           {m.is_neutral_venue ? ' · ملعب محايد' : ''}
         </p>
         {m.verification_status && m.verification_status !== 'verified' && (

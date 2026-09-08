@@ -17,6 +17,9 @@ export function PublicLayout() {
             <Link to="/players" className="hover:text-brand-700">
               اللاعبون
             </Link>
+            <Link to="/stadiums" className="hover:text-brand-700">
+              الملاعب
+            </Link>
             <Link to="/head-to-head" className="hover:text-brand-700">
               المواجهات
             </Link>

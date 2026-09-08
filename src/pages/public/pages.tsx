@@ -10,7 +10,7 @@ import { Tabs } from '@/components/Tabs'
 // ---------------------------------------------------------------------------
 // Shared: a searchable public list linking to detail pages.
 // ---------------------------------------------------------------------------
-function PublicList({
+export function PublicList({
   title,
   table,
   filter,

@@ -14,6 +14,10 @@ import {
   SeasonDetail,
   SourcesPage,
   ExternalPage,
+  CoachesPage,
+  CoachDetail,
+  StadiumsPage,
+  StadiumDetail,
 } from '@/pages/public/browse'
 import {
   ClubsPage,
@@ -66,6 +70,10 @@ export default function App() {
             <Route path="external" element={<ExternalPage />} />
             <Route path="head-to-head" element={<HeadToHead />} />
             <Route path="statistics" element={<StatisticsCenter />} />
+            <Route path="coaches" element={<CoachesPage />} />
+            <Route path="coaches/:id" element={<CoachDetail />} />
+            <Route path="stadiums" element={<StadiumsPage />} />
+            <Route path="stadiums/:id" element={<StadiumDetail />} />
             <Route path="players" element={<PlayersPage />} />
             <Route path="players/:id" element={<PlayerDetail />} />
             <Route path="matches/:id" element={<MatchDetail />} />
