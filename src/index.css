@@ -2,14 +2,23 @@
 
 @theme {
   --font-sans:
-    'Cairo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    'Noto Sans Arabic', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui,
+    -apple-system, 'Segoe UI', sans-serif;
 
-  /* Brand palette — Bahrain red as primary accent */
-  --color-brand-50: #fef2f2;
-  --color-brand-100: #fee2e2;
-  --color-brand-500: #d81f2a;
-  --color-brand-600: #c01824;
-  --color-brand-700: #9f131d;
+  /* Bahrain Burgundy — the archive's primary identity (per design spec §3). */
+  --color-brand-50: #f6ebed;
+  --color-brand-100: #ecd6da;
+  --color-brand-300: #c99aa2;
+  --color-brand-500: #7a1f2b;
+  --color-brand-600: #6e1a26;
+  --color-brand-700: #58141d;
+
+  /* Warm neutrals from the spec palette. */
+  --color-surface: #ffffff;
+  --color-ground: #f7f6f3;
+  --color-ink: #1d2329;
+  --color-ink-soft: #687078;
+  --color-line: #e4e1dc;
 }
 
 :root {
@@ -22,8 +31,8 @@ html {
 
 body {
   margin: 0;
-  background: #f7f7f8;
-  color: #18181b;
+  background: var(--color-ground);
+  color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
 }
 
