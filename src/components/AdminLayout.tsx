@@ -12,6 +12,7 @@ const navItems: Array<{ to: string; label: string; end?: boolean }> = [
   { to: '/admin/competitions', label: 'البطولات' },
   { to: '/admin/seasons', label: 'المواسم' },
   { to: '/admin/sources', label: 'المصادر' },
+  { to: '/admin/review', label: 'المراجعة' },
 ]
 
 export function AdminLayout() {
