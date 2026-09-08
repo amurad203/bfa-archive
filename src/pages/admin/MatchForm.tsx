@@ -164,6 +164,33 @@ export function MatchForm() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [draftFound, setDraftFound] = useState<string | null>(null)
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null)
+  const [justSaved, setJustSaved] = useState<string | null>(null)
+
+  function resetForm() {
+    setSection('local')
+    setNationalCategory('senior')
+    setSeasonId('')
+    setCompetitionId(null)
+    setStage('')
+    setMatchDate('')
+    setKickoff('')
+    setHomeTeamId(null)
+    setAwayTeamId(null)
+    setHomeScore('')
+    setAwayScore('')
+    setStatus('played')
+    setStadiumId(null)
+    setIsNeutral(false)
+    setHomeCoachId(null)
+    setAwayCoachId(null)
+    setNotes('')
+    setGoals([])
+    setLineup({ home: [], away: [] })
+    setSourceLinks([])
+    setPhoto(null)
+    setLastSavedAt(null)
+  }
 
   const userId = 'local' // draft key namespace; real user id used once auth loads
 
@@ -401,8 +428,10 @@ export function MatchForm() {
         photo,
       }
       const hasContent = homeTeamId || awayTeamId || matchDate
-      if (hasContent)
+      if (hasContent) {
         localStorage.setItem(draftKeyFor(userId), JSON.stringify(snapshot))
+        setLastSavedAt(new Date().toLocaleTimeString('ar'))
+      }
     }, 1500)
     return () => clearTimeout(t)
   }, [
@@ -511,7 +540,7 @@ export function MatchForm() {
     return null
   }
 
-  async function onSave() {
+  async function onSave(mode: 'draft' | 'publish' | 'again' = 'publish') {
     setSaveError(null)
     const err = validate()
     if (err) {
@@ -566,6 +595,7 @@ export function MatchForm() {
           home_coach_id: homeCoachId,
           away_coach_id: awayCoachId,
           status,
+          verification_status: mode === 'publish' ? 'verified' : 'under_review',
           notes: notes || null,
           photo_url: photo,
         },
@@ -580,12 +610,23 @@ export function MatchForm() {
       }
 
       // Single transactional write (match + goals + appearances + subs + sources).
-      const { error } = await supabase.rpc('save_match', { payload })
+      const { data: savedId, error } = await supabase.rpc('save_match', {
+        payload,
+      })
       if (error) throw error
 
       localStorage.removeItem(draftKeyFor(userId))
       queryClient.invalidateQueries({ queryKey: ['matches'] })
-      navigate('/admin/matches')
+
+      if (mode === 'again') {
+        resetForm()
+        setJustSaved('تم حفظ المباراة ✓')
+        window.scrollTo({ top: 0 })
+      } else if (mode === 'publish' && savedId) {
+        navigate(`/matches/${savedId}`)
+      } else {
+        navigate('/admin/matches')
+      }
     } catch (e) {
       setSaveError((e as Error).message)
     } finally {
@@ -598,11 +639,39 @@ export function MatchForm() {
   const homeGoals = goals.filter((g) => g.side === 'home')
   const awayGoals = goals.filter((g) => g.side === 'away')
 
+  // Non-blocking review warnings (spec §43).
+  const homeStarters = lineup.home.filter(
+    (r) => r.isStarter && r.playerId,
+  ).length
+  const awayStarters = lineup.away.filter(
+    (r) => r.isStarter && r.playerId,
+  ).length
+  const warnings: string[] = []
+  if (scoreMismatch)
+    warnings.push(
+      `النتيجة ${homeScore || 0}–${awayScore || 0} لكن تم توثيق ${goals.length} هدفًا.`,
+    )
+  if (homeStarters > 0 && homeStarters !== 11)
+    warnings.push(`تشكيلة المضيف تحتوي على ${homeStarters} أساسيين فقط.`)
+  if (awayStarters > 0 && awayStarters !== 11)
+    warnings.push(`تشكيلة الضيف تحتوي على ${awayStarters} أساسيين فقط.`)
+  if (sourceLinks.filter((s) => s.sourceId).length === 0)
+    warnings.push('لا يوجد مصدر مرفق بهذه المباراة.')
+  const goalsMissingScorer = goals.filter((g) => !g.scorerId).length
+  if (goalsMissingScorer > 0)
+    warnings.push(`${goalsMissingScorer} هدف بلا هدّاف معروف.`)
+
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="mb-4 text-xl font-bold text-zinc-800">
         {isEdit ? 'تعديل مباراة' : 'إضافة مباراة'}
       </h1>
+
+      {justSaved && (
+        <div className="mb-4 rounded-lg bg-green-50 p-3 text-sm font-medium text-green-800">
+          {justSaved} — يمكنك إدخال مباراة جديدة الآن.
+        </div>
+      )}
 
       {draftFound && !isEdit && (
         <div className="mb-4 flex flex-col gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between">
@@ -954,17 +1023,64 @@ export function MatchForm() {
         </Card>
 
         <Card>
+          <h2 className="mb-3 font-bold text-zinc-700">مراجعة وحفظ</h2>
+
+          {/* Review summary */}
+          <div className="mb-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+            <ReviewStat label="الأهداف" value={goals.length} />
+            <ReviewStat
+              label="أساسي (م/ض)"
+              text={`${homeStarters}/${awayStarters}`}
+            />
+            <ReviewStat
+              label="بدلاء"
+              value={
+                lineup.home.filter((r) => !r.isStarter).length +
+                lineup.away.filter((r) => !r.isStarter).length
+              }
+            />
+            <ReviewStat
+              label="مصادر"
+              value={sourceLinks.filter((s) => s.sourceId).length}
+            />
+          </div>
+
+          {warnings.length > 0 && (
+            <ul className="mb-3 flex flex-col gap-1 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+              {warnings.map((w, i) => (
+                <li key={i}>⚠ {w}</li>
+              ))}
+            </ul>
+          )}
+
+          {lastSavedAt && (
+            <p className="mb-2 text-xs text-zinc-400">
+              تم الحفظ تلقائيًا · {lastSavedAt}
+            </p>
+          )}
           {saveError && (
             <p className="mb-3 text-sm text-red-600">{saveError}</p>
           )}
-          <div className="flex gap-2">
-            <Button onClick={onSave} disabled={saving}>
-              {saving ? 'جارٍ الحفظ…' : 'حفظ المباراة'}
+
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => onSave('publish')} disabled={saving}>
+              {saving ? 'جارٍ الحفظ…' : 'حفظ ونشر'}
             </Button>
             <Button
               variant="secondary"
-              onClick={() => navigate('/admin/matches')}
+              onClick={() => onSave('draft')}
+              disabled={saving}
             >
+              حفظ كمسودة
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => onSave('again')}
+              disabled={saving}
+            >
+              حفظ وإضافة أخرى
+            </Button>
+            <Button variant="ghost" onClick={() => navigate('/admin/matches')}>
               إلغاء
             </Button>
           </div>
@@ -984,6 +1100,25 @@ export function MatchForm() {
 }
 
 // ---- goal column ----
+function ReviewStat({
+  label,
+  value,
+  text,
+}: {
+  label: string
+  value?: number
+  text?: string
+}) {
+  return (
+    <div className="rounded-lg bg-zinc-50 p-2 text-center">
+      <p className="ltr-nums text-lg font-bold text-brand-700">
+        {text ?? value ?? 0}
+      </p>
+      <p className="text-xs text-zinc-500">{label}</p>
+    </div>
+  )
+}
+
 function GoalColumn({
   title,
   slots,
