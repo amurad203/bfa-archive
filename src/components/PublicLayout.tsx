@@ -20,6 +20,9 @@ export function PublicLayout() {
             <Link to="/head-to-head" className="hover:text-brand-700">
               المواجهات
             </Link>
+            <Link to="/statistics" className="hover:text-brand-700">
+              الإحصائيات
+            </Link>
             {isEditor && (
               <Link to="/admin" className="hover:text-brand-700">
                 الإدارة

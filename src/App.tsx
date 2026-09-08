@@ -8,6 +8,7 @@ import { Login } from '@/pages/Login'
 import { MatchDetail } from '@/pages/public/MatchDetail'
 import { SearchPage } from '@/pages/public/SearchPage'
 import { HeadToHead } from '@/pages/public/HeadToHead'
+import { StatisticsCenter } from '@/pages/public/Statistics'
 import {
   SeasonsPage,
   SeasonDetail,
@@ -63,6 +64,7 @@ export default function App() {
             <Route path="sources" element={<SourcesPage />} />
             <Route path="external" element={<ExternalPage />} />
             <Route path="head-to-head" element={<HeadToHead />} />
+            <Route path="statistics" element={<StatisticsCenter />} />
             <Route path="players" element={<PlayersPage />} />
             <Route path="players/:id" element={<PlayerDetail />} />
             <Route path="matches/:id" element={<MatchDetail />} />
