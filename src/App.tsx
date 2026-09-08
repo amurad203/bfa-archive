@@ -12,6 +12,7 @@ import {
   ClubDetail,
   PlayersPage,
   PlayerDetail,
+  NationalTeamsPage,
 } from '@/pages/public/pages'
 import { NotFound } from '@/pages/NotFound'
 import { Dashboard } from '@/pages/admin/Dashboard'
@@ -49,6 +50,7 @@ export default function App() {
             <Route path="search" element={<SearchPage />} />
             <Route path="clubs" element={<ClubsPage />} />
             <Route path="clubs/:id" element={<ClubDetail />} />
+            <Route path="national-teams" element={<NationalTeamsPage />} />
             <Route path="players" element={<PlayersPage />} />
             <Route path="players/:id" element={<PlayerDetail />} />
             <Route path="matches/:id" element={<MatchDetail />} />

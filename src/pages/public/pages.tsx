@@ -86,6 +86,16 @@ export function PlayersPage() {
     />
   )
 }
+export function NationalTeamsPage() {
+  return (
+    <PublicList
+      title="المنتخبات الوطنية"
+      table="teams"
+      filter={(q) => q.eq('team_type', 'national_team')}
+      detail={(id) => `/clubs/${id}`}
+    />
+  )
+}
 
 // ---------------------------------------------------------------------------
 // Club detail: info + match history.

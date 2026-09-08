@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import { Button } from './ui'
 
@@ -20,15 +20,19 @@ export function AdminLayout() {
   return (
     <div className="min-h-screen bg-zinc-50 md:grid md:grid-cols-[260px_1fr]">
       <aside className="border-b border-zinc-200 bg-white md:border-e md:border-b-0">
-        <div className="flex items-center justify-between p-4">
-          <div>
-            <p className="text-sm font-bold text-zinc-800">
-              أرشيف الكرة البحرينية
-            </p>
-            <p className="text-xs text-zinc-500">لوحة الإدارة</p>
-          </div>
-        </div>
+        <Link to="/" className="block p-4 hover:bg-zinc-50">
+          <p className="text-sm font-bold text-zinc-800">
+            أرشيف الكرة البحرينية
+          </p>
+          <p className="text-xs text-zinc-500">لوحة الإدارة</p>
+        </Link>
         <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:overflow-visible md:pb-4">
+          <Link
+            to="/"
+            className="min-h-11 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-50"
+          >
+            ← الرئيسية والبحث
+          </Link>
           {navItems.map((item) => (
             <NavLink
               key={item.to}
