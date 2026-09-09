@@ -1540,6 +1540,8 @@ function blankLineupPlayer(isStarter: boolean): LineupPlayer {
 }
 
 /** Convert the lineup UI state into appearances + substitutions rows. */
+const MATCH_MINUTES = 90 // default full-match duration
+
 function buildLineupPayload(
   lineup: Lineup,
   homeTeamId: string,
@@ -1548,18 +1550,51 @@ function buildLineupPayload(
   const appearanceRows: Record<string, unknown>[] = []
   const substitutionRows: Record<string, unknown>[] = []
 
+  // When each player left the pitch: a substitute coming on for a starter means
+  // that starter went off at the sub's entry minute.
+  const offAt = new Map<string, number>()
+  for (const side of ['home', 'away'] as Side[]) {
+    for (const r of lineup[side]) {
+      if (!r.isStarter && r.subForId) {
+        const min = numOrNull(r.minuteIn)
+        if (min != null) offAt.set(r.subForId, min)
+      }
+    }
+  }
+
   for (const side of ['home', 'away'] as Side[]) {
     const teamId = side === 'home' ? homeTeamId : awayTeamId
     for (const r of lineup[side]) {
       if (!r.playerId) continue
+
+      // Auto-calculate minutes (spec §38). Unknown participation stays null.
+      let minuteIn: number | null
+      let minuteOut: number | null
+      let minutesPlayed: number | null
+      if (r.minuteUnknown) {
+        minuteIn = null
+        minuteOut = null
+        minutesPlayed = null
+      } else if (r.isStarter) {
+        minuteIn = 0
+        minuteOut = offAt.get(r.playerId) ?? MATCH_MINUTES
+        minutesPlayed = minuteOut - minuteIn
+      } else {
+        minuteIn = numOrNull(r.minuteIn)
+        minuteOut = r.playerId ? (offAt.get(r.playerId) ?? MATCH_MINUTES) : null
+        minutesPlayed =
+          minuteIn != null && minuteOut != null ? minuteOut - minuteIn : null
+      }
+
       appearanceRows.push({
         team_id: teamId,
         player_id: r.playerId,
         is_starter: r.isStarter,
         shirt_number: r.shirt || null,
         position: r.position || null,
-        minute_in: r.isStarter ? null : r.minuteIn || null,
-        minute_out: r.minuteOut || null,
+        minute_in: minuteIn,
+        minute_out: minuteOut,
+        minutes_played: minutesPlayed,
         participated_minute_unknown: r.minuteUnknown,
         yellow_card_minute: r.yellow || null,
         red_card_minute: r.red || null,
