@@ -355,27 +355,37 @@ function PlayerOverviewTab({ id }: { id: string }) {
   const { data, isLoading } = useQuery({
     queryKey: ['player-overview', id],
     queryFn: async () => {
-      // Live per-season/team stats (v_player_stats), summed here — so a player's
-      // totals update immediately when a match is entered (no matview refresh).
-      const [{ data: stats }, { data: clubs }] = await Promise.all([
-        supabase.from('v_player_stats').select('*').eq('player_id', id),
-        supabase
-          .from('player_team_affiliations')
-          .select('id, start_date, end_date, team:team_id(id, name_ar)')
-          .eq('player_id', id)
-          .order('start_date', { nullsFirst: false }),
-      ])
+      // Appearances/minutes come from v_player_stats; GOALS are counted from
+      // the goals table directly, so a scorer's goals tally even when no full
+      // lineup (appearance) was entered for that match.
+      const [{ data: stats }, { count: goalCount }, { data: clubs }] =
+        await Promise.all([
+          supabase.from('v_player_stats').select('*').eq('player_id', id),
+          supabase
+            .from('goals')
+            .select('*', { count: 'exact', head: true })
+            .eq('scorer_player_id', id)
+            .eq('is_own_goal', false)
+            .is('deleted_at', null),
+          supabase
+            .from('player_team_affiliations')
+            .select('id, start_date, end_date, team:team_id(id, name_ar)')
+            .eq('player_id', id)
+            .order('start_date', { nullsFirst: false }),
+        ])
       const totals = ((stats ?? []) as any[]).reduce(
         (a, s) => ({
           appearances: a.appearances + (s.appearances ?? 0),
           starts: a.starts + (s.starts ?? 0),
           sub_apps: a.sub_apps + (s.sub_apps ?? 0),
-          goals: a.goals + (s.goals ?? 0),
           minutes: a.minutes + (s.minutes ?? 0),
         }),
-        { appearances: 0, starts: 0, sub_apps: 0, goals: 0, minutes: 0 },
+        { appearances: 0, starts: 0, sub_apps: 0, minutes: 0 },
       )
-      return { totals, clubs: (clubs ?? []) as any[] }
+      return {
+        totals: { ...totals, goals: goalCount ?? 0 },
+        clubs: (clubs ?? []) as any[],
+      }
     },
   })
   if (isLoading) return <Spinner />

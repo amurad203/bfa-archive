@@ -157,6 +157,9 @@ export function MatchForm() {
   const [lineup, setLineup] = useState<Lineup>({ home: [], away: [] })
   const [sourceLinks, setSourceLinks] = useState<SourceLinkRow[]>([])
   const [photo, setPhoto] = useState<string | null>(null)
+  const [extraTime, setExtraTime] = useState(false)
+  const [homePens, setHomePens] = useState('')
+  const [awayPens, setAwayPens] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const [quick, setQuick] = useState<{
@@ -192,6 +195,9 @@ export function MatchForm() {
     setLineup({ home: [], away: [] })
     setSourceLinks([])
     setPhoto(null)
+    setExtraTime(false)
+    setHomePens('')
+    setAwayPens('')
     setLastSavedAt(null)
   }
 
@@ -298,6 +304,11 @@ export function MatchForm() {
       setNotes(m.notes ?? '')
       setVerification(m.verification_status ?? 'under_review')
       setPhoto(m.photo_url ?? null)
+      setExtraTime(
+        m.decided_by === 'extra_time' || m.decided_by === 'penalties',
+      )
+      setHomePens(m.home_pens?.toString() ?? '')
+      setAwayPens(m.away_pens?.toString() ?? '')
       if (m.competition_season_id) {
         const { data: cs } = await supabase
           .from('competition_seasons')
@@ -430,6 +441,9 @@ export function MatchForm() {
         lineup,
         sourceLinks,
         photo,
+        extraTime,
+        homePens,
+        awayPens,
       }
       const hasContent = homeTeamId || awayTeamId || matchDate
       if (hasContent) {
@@ -462,6 +476,9 @@ export function MatchForm() {
     lineup,
     sourceLinks,
     photo,
+    extraTime,
+    homePens,
+    awayPens,
   ])
 
   function restoreDraft() {
@@ -489,6 +506,9 @@ export function MatchForm() {
     setLineup(d.lineup ?? { home: [], away: [] })
     setSourceLinks(d.sourceLinks ?? [])
     setPhoto(d.photo ?? null)
+    setExtraTime(d.extraTime ?? false)
+    setHomePens(d.homePens ?? '')
+    setAwayPens(d.awayPens ?? '')
     setDraftFound(null)
   }
   function discardDraft() {
@@ -598,7 +618,11 @@ export function MatchForm() {
         lineup,
         homeTeamId!,
         awayTeamId!,
+        extraTime ? 120 : 90,
       )
+
+      const hasPens = homePens !== '' && awayPens !== ''
+      const decidedBy = hasPens ? 'penalties' : extraTime ? 'extra_time' : null
 
       const payload = {
         id: id ?? null,
@@ -612,6 +636,9 @@ export function MatchForm() {
           away_team_id: awayTeamId,
           home_score: status === 'played' ? numOrNull(homeScore) : null,
           away_score: status === 'played' ? numOrNull(awayScore) : null,
+          home_pens: hasPens ? numOrNull(homePens) : null,
+          away_pens: hasPens ? numOrNull(awayPens) : null,
+          decided_by: decidedBy,
           stadium_id: stadiumId,
           is_neutral_venue: isNeutral,
           home_coach_id: homeCoachId,
@@ -887,6 +914,42 @@ export function MatchForm() {
                 </label>
               </Field>
             </div>
+
+            {status === 'played' && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Field label="وقت إضافي" hint="تُحتسب الدقائق حتى 120">
+                  <label className="flex min-h-11 items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-5"
+                      checked={extraTime}
+                      onChange={(e) => setExtraTime(e.target.checked)}
+                    />
+                    امتدت لوقت إضافي
+                  </label>
+                </Field>
+                <Field label="ركلات ترجيح — المضيف">
+                  <Input
+                    type="number"
+                    min={0}
+                    dir="ltr"
+                    placeholder="—"
+                    value={homePens}
+                    onChange={(e) => setHomePens(e.target.value)}
+                  />
+                </Field>
+                <Field label="ركلات ترجيح — الضيف">
+                  <Input
+                    type="number"
+                    min={0}
+                    dir="ltr"
+                    placeholder="—"
+                    value={awayPens}
+                    onChange={(e) => setAwayPens(e.target.value)}
+                  />
+                </Field>
+              </div>
+            )}
 
             <Field label="الملعب">
               <Combobox
@@ -1540,12 +1603,11 @@ function blankLineupPlayer(isStarter: boolean): LineupPlayer {
 }
 
 /** Convert the lineup UI state into appearances + substitutions rows. */
-const MATCH_MINUTES = 90 // default full-match duration
-
 function buildLineupPayload(
   lineup: Lineup,
   homeTeamId: string,
   awayTeamId: string,
+  matchMinutes: number, // 90, or 120 when the match went to extra time
 ) {
   const appearanceRows: Record<string, unknown>[] = []
   const substitutionRows: Record<string, unknown>[] = []
@@ -1577,11 +1639,11 @@ function buildLineupPayload(
         minutesPlayed = null
       } else if (r.isStarter) {
         minuteIn = 0
-        minuteOut = offAt.get(r.playerId) ?? MATCH_MINUTES
+        minuteOut = offAt.get(r.playerId) ?? matchMinutes
         minutesPlayed = minuteOut - minuteIn
       } else {
         minuteIn = numOrNull(r.minuteIn)
-        minuteOut = r.playerId ? (offAt.get(r.playerId) ?? MATCH_MINUTES) : null
+        minuteOut = r.playerId ? (offAt.get(r.playerId) ?? matchMinutes) : null
         minutesPlayed =
           minuteIn != null && minuteOut != null ? minuteOut - minuteIn : null
       }

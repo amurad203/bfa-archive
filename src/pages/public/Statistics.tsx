@@ -60,13 +60,19 @@ export function StatisticsCenter() {
   const { data, isLoading } = useQuery({
     queryKey: ['statistics'],
     queryFn: async () => {
-      // All player leaderboards come from one live source (v_player_stats),
-      // summed per player — goals, appearances, and minutes stay current.
-      const [statsRes, playersRes, coachStatsRes, coachesRes] =
+      // Appearances/minutes from v_player_stats; goals counted from the goals
+      // table directly so scorers tally even without a full lineup entered.
+      const [statsRes, goalsRes, playersRes, coachStatsRes, coachesRes] =
         await Promise.all([
           supabase
             .from('v_player_stats')
-            .select('player_id, appearances, goals, minutes'),
+            .select('player_id, appearances, minutes'),
+          supabase
+            .from('goals')
+            .select('scorer_player_id')
+            .eq('is_own_goal', false)
+            .is('deleted_at', null)
+            .not('scorer_player_id', 'is', null),
           supabase.from('players').select('id, name_ar'),
           supabase.from('v_coach_stats').select('coach_id, matches'),
           supabase.from('coaches').select('id, name_ar'),
@@ -79,12 +85,21 @@ export function StatisticsCenter() {
         string,
         { goals: number; apps: number; minutes: number }
       >()
+      const ensure = (pid: string) => {
+        let cur = agg.get(pid)
+        if (!cur) {
+          cur = { goals: 0, apps: 0, minutes: 0 }
+          agg.set(pid, cur)
+        }
+        return cur
+      }
       for (const s of (statsRes.data ?? []) as any[]) {
-        const cur = agg.get(s.player_id) ?? { goals: 0, apps: 0, minutes: 0 }
-        cur.goals += s.goals ?? 0
+        const cur = ensure(s.player_id)
         cur.apps += s.appearances ?? 0
         cur.minutes += s.minutes ?? 0
-        agg.set(s.player_id, cur)
+      }
+      for (const g of (goalsRes.data ?? []) as any[]) {
+        ensure(g.scorer_player_id).goals += 1
       }
       const board = (
         pick: (v: { goals: number; apps: number; minutes: number }) => number,
