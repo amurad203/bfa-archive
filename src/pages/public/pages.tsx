@@ -63,6 +63,44 @@ export function PublicList({
       (r) => r.name_ar,
     )
   }
+  const bhItems = countryField
+    ? items.filter((r) => r[countryField] === 'BH')
+    : items
+  const foreignItems = countryField
+    ? items.filter((r) => r[countryField] !== 'BH')
+    : []
+
+  const grid = (list: typeof items) => (
+    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {list.map((r) => {
+        const foreign = countryField && r[countryField] !== 'BH'
+        return (
+          <li key={r.id}>
+            <Link
+              to={detail(r.id)}
+              className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:border-brand-300"
+            >
+              <span>{r.name_ar}</span>
+              {foreign && (
+                <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-500">
+                  أجنبي
+                </span>
+              )}
+            </Link>
+          </li>
+        )
+      })}
+    </ul>
+  )
+
+  const groupHeader = (label: string, count: number) => (
+    <div className="mt-1 flex items-center gap-2">
+      <h2 className="text-sm font-bold text-zinc-500">{label}</h2>
+      <span className="ltr-nums text-xs text-zinc-400">({count})</span>
+      <span className="h-px flex-1 bg-zinc-200" />
+    </div>
+  )
+
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-bold text-zinc-800">{title}</h1>
@@ -88,27 +126,19 @@ export function PublicList({
         <Spinner />
       ) : items.length === 0 ? (
         <EmptyState title="لا توجد نتائج" />
+      ) : countryField &&
+        !nat &&
+        bhItems.length > 0 &&
+        foreignItems.length > 0 ? (
+        // Grouped view: Bahraini section, then foreign section.
+        <div className="flex flex-col gap-3">
+          {groupHeader('بحريني', bhItems.length)}
+          {grid(bhItems)}
+          {groupHeader('أجنبي', foreignItems.length)}
+          {grid(foreignItems)}
+        </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {items.map((r) => {
-            const foreign = countryField && r[countryField] !== 'BH'
-            return (
-              <li key={r.id}>
-                <Link
-                  to={detail(r.id)}
-                  className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:border-brand-300"
-                >
-                  <span>{r.name_ar}</span>
-                  {foreign && (
-                    <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-500">
-                      أجنبي
-                    </span>
-                  )}
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+        grid(items)
       )}
     </div>
   )
