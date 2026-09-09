@@ -12,13 +12,15 @@
   --color-brand-500: #7a1f2b;
   --color-brand-600: #6e1a26;
   --color-brand-700: #58141d;
+  --color-brand-800: #431017;
+  --color-brand-900: #2b0a0f;
 
-  /* Warm neutrals from the spec palette. */
+  /* Neutrals — cool, sporty grays for a stats-site feel. */
   --color-surface: #ffffff;
-  --color-ground: #f7f6f3;
-  --color-ink: #1d2329;
-  --color-ink-soft: #687078;
-  --color-line: #e4e1dc;
+  --color-ground: #f4f5f7;
+  --color-ink: #14181f;
+  --color-ink-soft: #64707d;
+  --color-line: #e6e8ec;
 }
 
 :root {

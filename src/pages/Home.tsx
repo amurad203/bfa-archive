@@ -1,20 +1,20 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { Score } from '@/components/Score'
 
 interface Section {
   emoji: string
   title: string
   desc: string
-  to?: string // omitted = coming soon
+  to?: string
 }
 
 const sections: Section[] = [
   {
     emoji: '📅',
     title: 'المواسم',
-    desc: 'كل موسم في صفحة مستقلة، مع بطولاته ومبارياته وإحصائياته.',
+    desc: 'كل موسم في صفحة مستقلة، مع بطولاته ومبارياته.',
     to: '/seasons',
   },
   {
@@ -25,7 +25,7 @@ const sections: Section[] = [
   },
   {
     emoji: '🇧🇭',
-    title: 'المنتخبات الوطنية',
+    title: 'المنتخبات',
     desc: 'الأول، الأولمبي، تحت 20، وتحت 17.',
     to: '/national-teams',
   },
@@ -38,97 +38,125 @@ const sections: Section[] = [
   {
     emoji: '🌍',
     title: 'المشاركات الخارجية',
-    desc: 'مشاركات الأندية والمنتخبات في البطولات الخليجية والعربية والآسيوية.',
+    desc: 'مشاركات الأندية والمنتخبات خليجيًا وعربيًا وآسيويًا.',
     to: '/external',
   },
   {
-    emoji: '🗂️',
-    title: 'المصادر',
-    desc: 'الصحف، الكتب، والصور التي توثّق كل معلومة في الأرشيف.',
-    to: '/sources',
+    emoji: '📊',
+    title: 'الإحصائيات',
+    desc: 'الهدّافون، الأكثر مشاركة، دقائق اللعب.',
+    to: '/statistics',
   },
 ]
 
 export function Home() {
-  const navigate = useNavigate()
-  const [q, setQ] = useState('')
-
   const { data } = useQuery({
-    queryKey: ['home-counts'],
+    queryKey: ['home-overview'],
     queryFn: async () => {
-      const [teams, players, matches] = await Promise.all([
+      const [teams, players, matches, recent] = await Promise.all([
         supabase.from('teams').select('*', { count: 'exact', head: true }),
         supabase.from('players').select('*', { count: 'exact', head: true }),
         supabase.from('matches').select('*', { count: 'exact', head: true }),
+        supabase
+          .from('matches')
+          .select(
+            'id, match_date, status, home_score, away_score, home:home_team_id(name_ar), away:away_team_id(name_ar), cs:competition_season_id(competition:competition_id(name_ar))',
+          )
+          .order('match_date', { ascending: false })
+          .limit(6),
       ])
       return {
         teams: teams.count ?? 0,
         players: players.count ?? 0,
         matches: matches.count ?? 0,
+        recent: (recent.data ?? []) as any[],
       }
     },
   })
 
   return (
-    <div className="flex flex-col gap-8">
-      {/* Hero */}
+    <div className="flex flex-col gap-6">
+      {/* Hero band */}
       <section
-        className="rounded-3xl p-8 text-center text-white sm:p-12"
+        className="overflow-hidden rounded-2xl text-white shadow-sm"
         style={{
           background:
-            'linear-gradient(135deg, var(--color-brand-700), var(--color-brand-500))',
+            'linear-gradient(135deg, var(--color-brand-900), var(--color-brand-700) 65%, var(--color-brand-500))',
         }}
       >
-        <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-xs font-medium">
-          نسخة تجريبية أولى
-        </span>
-        <h1 className="mt-4 text-3xl font-extrabold sm:text-4xl">
-          المواسم، الأندية، المنتخبات، اللاعبون والمباريات في مكان واحد
-        </h1>
-        <p className="mx-auto mt-3 max-w-2xl text-sm text-white/85 sm:text-base">
-          أرشيف تاريخي لكرة القدم البحرينية — بيانات موثّقة بمصادرها، وروابط
-          واضحة بين كل عناصر الأرشيف.
-        </p>
-        {data && (
-          <div className="mt-6 flex justify-center gap-8">
-            <HeroStat label="أندية ومنتخبات" value={data.teams} />
-            <HeroStat label="لاعبون" value={data.players} />
-            <HeroStat label="مباريات" value={data.matches} />
+        <div className="grid grid-cols-1 gap-6 p-6 sm:grid-cols-[1fr_auto] sm:items-center sm:p-8">
+          <div>
+            <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-medium">
+              نسخة تجريبية
+            </span>
+            <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">
+              ذاكرة كرة القدم البحرينية — بيانات موثّقة بمصادرها
+            </h1>
+            <p className="mt-2 max-w-xl text-sm text-white/85">
+              المواسم، الأندية، المنتخبات، اللاعبون، المباريات، والأهداف — بين
+              يديك بروابط واضحة بين كل عنصر.
+            </p>
           </div>
-        )}
+          <div className="grid grid-cols-3 gap-4 text-center sm:gap-6">
+            <HeroStat label="أندية ومنتخبات" value={data?.teams ?? 0} />
+            <HeroStat label="لاعبون" value={data?.players ?? 0} />
+            <HeroStat label="مباريات" value={data?.matches ?? 0} />
+          </div>
+        </div>
       </section>
 
-      {/* Search */}
-      <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-        <h2 className="mb-3 font-bold text-zinc-700">بحث شامل</h2>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (q.trim()) navigate(`/search?q=${encodeURIComponent(q.trim())}`)
-          }}
-          className="flex gap-2"
-        >
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="مثال: المحرق والرفاع، اسم لاعب، موسم…"
-            className="min-h-12 flex-1 rounded-xl border border-zinc-300 px-4 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-          />
-          <button
-            type="submit"
-            className="min-h-12 rounded-xl bg-brand-600 px-6 text-sm font-semibold text-white hover:bg-brand-700"
-          >
-            بحث
-          </button>
-        </form>
-      </section>
+      {/* Recent matches rail */}
+      {(data?.recent ?? []).length > 0 && (
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-base font-bold text-ink">آخر المباريات</h2>
+            <Link
+              to="/seasons"
+              className="text-xs font-medium text-brand-700 hover:underline"
+            >
+              كل المواسم ←
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {(data?.recent ?? []).map((m) => (
+              <Link
+                key={m.id}
+                to={`/matches/${m.id}`}
+                className="group rounded-xl border border-line bg-white p-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-brand-300"
+              >
+                <div className="mb-2 flex items-center justify-between text-[11px] text-ink-soft">
+                  <span>{m.cs?.competition?.name_ar ?? 'ودية'}</span>
+                  <span className="ltr-nums">{m.match_date}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="truncate font-medium text-ink">
+                    {m.home?.name_ar ?? '—'}
+                  </span>
+                  {m.status === 'played' ? (
+                    <Score
+                      home={m.home_score}
+                      away={m.away_score}
+                      className="mx-3 shrink-0 rounded-md bg-brand-50 px-2 py-0.5 text-sm font-extrabold text-brand-700"
+                    />
+                  ) : (
+                    <span className="mx-3 shrink-0 text-xs text-ink-soft">
+                      ضد
+                    </span>
+                  )}
+                  <span className="truncate text-end font-medium text-ink">
+                    {m.away?.name_ar ?? '—'}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
-      {/* Sections */}
+      {/* Sections grid */}
       <section>
-        <h2 className="mb-4 text-lg font-bold text-zinc-800">
-          الأقسام الرئيسية
-        </h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <h2 className="mb-3 text-base font-bold text-ink">الأقسام الرئيسية</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {sections.map((s) => (
             <SectionCard key={s.title} section={s} />
           ))}
@@ -140,32 +168,29 @@ export function Home() {
 
 function HeroStat({ label, value }: { label: string; value: number }) {
   return (
-    <div>
+    <div className="rounded-xl bg-white/10 p-3 backdrop-blur-sm">
       <p className="ltr-nums text-2xl font-extrabold">{value}</p>
-      <p className="text-xs text-white/75">{label}</p>
+      <p className="mt-0.5 text-[11px] text-white/70">{label}</p>
     </div>
   )
 }
 
 function SectionCard({ section }: { section: Section }) {
-  const inner = (
-    <div className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm transition-colors">
-      <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-lg font-bold text-zinc-800">{section.title}</h3>
-        <span className="text-2xl">{section.emoji}</span>
-      </div>
-      <p className="text-sm leading-relaxed text-zinc-500">{section.desc}</p>
-      {!section.to && (
-        <span className="mt-3 inline-block w-fit rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500">
-          قريبًا
-        </span>
-      )}
+  const content = (
+    <div className="flex h-full flex-col rounded-xl border border-line bg-white p-4 transition-colors">
+      <span className="mb-2 flex size-9 items-center justify-center rounded-lg bg-brand-50 text-lg">
+        {section.emoji}
+      </span>
+      <h3 className="text-sm font-bold text-ink">{section.title}</h3>
+      <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+        {section.desc}
+      </p>
     </div>
   )
-  if (!section.to) return <div className="opacity-70">{inner}</div>
+  if (!section.to) return <div className="opacity-70">{content}</div>
   return (
-    <Link to={section.to} className="group [&_div]:hover:border-brand-300">
-      {inner}
+    <Link to={section.to} className="group [&>div]:hover:border-brand-300">
+      {content}
     </Link>
   )
 }
