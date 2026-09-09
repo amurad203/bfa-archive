@@ -93,7 +93,7 @@ export function Card({
   return (
     <div
       className={cx(
-        'rounded-xl border border-zinc-200 bg-white p-5 shadow-sm',
+        'rounded-2xl border border-line bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_12px_rgba(0,0,0,0.03)]',
         className,
       )}
     >
