@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { useTeams } from '@/lib/refData'
 import { Combobox, type ComboOption } from '@/components/Combobox'
 import { Card, EmptyState, Spinner } from '@/components/ui'
+import { Score } from '@/components/Score'
 
 interface H2HMatch {
   id: string
@@ -137,9 +138,11 @@ export function HeadToHead() {
                 <p className="text-xs text-zinc-400">مباريات</p>
               </div>
               <div>
-                <p className="ltr-nums font-bold text-zinc-800">
-                  {summary.aGoals} : {summary.bGoals}
-                </p>
+                <Score
+                  home={summary.aGoals}
+                  away={summary.bGoals}
+                  className="font-bold text-zinc-800"
+                />
                 <p className="text-xs text-zinc-400">الأهداف</p>
               </div>
             </div>
@@ -158,9 +161,11 @@ export function HeadToHead() {
                   </span>
                   <span className="text-zinc-800">
                     {m.home?.name_ar}
-                    <span className="ltr-nums mx-2 font-bold text-brand-700">
-                      {m.home_score} : {m.away_score}
-                    </span>
+                    <Score
+                      home={m.home_score}
+                      away={m.away_score}
+                      className="mx-2 font-bold text-brand-700"
+                    />
                     {m.away?.name_ar}
                   </span>
                 </Link>

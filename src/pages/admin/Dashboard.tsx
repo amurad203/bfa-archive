@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { Button, Card, Spinner } from '@/components/ui'
+import { Score } from '@/components/Score'
 
 export function Dashboard() {
   const [hasDraft, setHasDraft] = useState(false)
@@ -136,9 +137,11 @@ export function Dashboard() {
                       <span className="text-zinc-800">
                         {m.home?.name_ar}
                         {m.status === 'played' && (
-                          <span className="ltr-nums mx-2 font-bold text-brand-700">
-                            {m.home_score}:{m.away_score}
-                          </span>
+                          <Score
+                            home={m.home_score}
+                            away={m.away_score}
+                            className="mx-2 font-bold text-brand-700"
+                          />
                         )}
                         {m.status !== 'played' && (
                           <span className="mx-2 text-zinc-400">ضد</span>

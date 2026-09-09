@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { Card, Spinner } from '@/components/ui'
 import { StoredImage } from '@/components/StoredImage'
+import { Score } from '@/components/Score'
 
 const statusLabels: Record<string, string> = {
   played: 'أُقيمت',
@@ -99,17 +100,19 @@ export function MatchDetail() {
           <TeamName id={m.home?.id} name={m.home?.name_ar} />
           <div className="text-center">
             {played ? (
-              <p className="ltr-nums text-4xl font-extrabold text-brand-700">
-                {m.home_score ?? '-'} : {m.away_score ?? '-'}
-              </p>
+              <Score
+                home={m.home_score}
+                away={m.away_score}
+                className="text-4xl font-extrabold text-brand-700"
+              />
             ) : (
               <p className="text-sm text-zinc-400">
                 {statusLabels[m.status] ?? m.status}
               </p>
             )}
             {m.home_pens != null && m.away_pens != null && (
-              <p className="ltr-nums text-xs text-zinc-500">
-                ركلات الترجيح {m.home_pens} : {m.away_pens}
+              <p className="text-xs text-zinc-500">
+                ركلات الترجيح <Score home={m.home_pens} away={m.away_pens} />
               </p>
             )}
           </div>

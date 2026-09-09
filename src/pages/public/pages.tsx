@@ -3,9 +3,10 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { normalizeAr } from '@/lib/normalize'
-import { Card, EmptyState, Input, Spinner } from '@/components/ui'
+import { Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
 import { StoredImage } from '@/components/StoredImage'
 import { Tabs } from '@/components/Tabs'
+import { Score } from '@/components/Score'
 
 // ---------------------------------------------------------------------------
 // Shared: a searchable public list linking to detail pages.
@@ -15,54 +16,90 @@ export function PublicList({
   table,
   filter,
   detail,
+  countryField,
 }: {
   title: string
   table: string
   filter?: (q: any) => any
   detail: (id: string) => string
+  /** Column holding the country code, to enable a بحريني/أجنبي filter. */
+  countryField?: string
 }) {
   const [q, setQ] = useState('')
+  const [nat, setNat] = useState<'' | 'bh' | 'foreign'>('')
   const { data, isLoading } = useQuery({
-    queryKey: ['public-list', table],
+    queryKey: ['public-list', table, countryField ?? ''],
     queryFn: async () => {
-      let query = supabase
-        .from(table)
-        .select('id, name_ar, name_en')
-        .order('name_ar')
+      const cols = countryField
+        ? `id, name_ar, name_en, ${countryField}`
+        : 'id, name_ar, name_en'
+      let query = supabase.from(table).select(cols).order('name_ar')
       if (filter) query = filter(query)
       const { data, error } = await query
       if (error) throw error
-      return data as { id: string; name_ar: string; name_en: string | null }[]
+      return data as unknown as Array<{
+        id: string
+        name_ar: string
+        name_en: string | null
+        [k: string]: unknown
+      }>
     },
   })
   const nq = normalizeAr(q)
-  const items = (data ?? []).filter(
-    (r) => !nq || normalizeAr(r.name_ar).includes(nq),
-  )
+  const items = (data ?? []).filter((r) => {
+    if (nq && !normalizeAr(r.name_ar).includes(nq)) return false
+    if (countryField && nat) {
+      const isBh = r[countryField] === 'BH'
+      if (nat === 'bh' && !isBh) return false
+      if (nat === 'foreign' && isBh) return false
+    }
+    return true
+  })
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-bold text-zinc-800">{title}</h1>
-      <Input
-        placeholder="بحث…"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Input
+          placeholder="بحث…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        {countryField && (
+          <Select
+            value={nat}
+            onChange={(e) => setNat(e.target.value as '' | 'bh' | 'foreign')}
+            className="sm:w-48"
+          >
+            <option value="">الجميع</option>
+            <option value="bh">بحريني فقط</option>
+            <option value="foreign">أجنبي فقط</option>
+          </Select>
+        )}
+      </div>
       {isLoading ? (
         <Spinner />
       ) : items.length === 0 ? (
         <EmptyState title="لا توجد نتائج" />
       ) : (
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {items.map((r) => (
-            <li key={r.id}>
-              <Link
-                to={detail(r.id)}
-                className="flex min-h-12 items-center rounded-lg border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:border-brand-300"
-              >
-                {r.name_ar}
-              </Link>
-            </li>
-          ))}
+          {items.map((r) => {
+            const foreign = countryField && r[countryField] !== 'BH'
+            return (
+              <li key={r.id}>
+                <Link
+                  to={detail(r.id)}
+                  className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:border-brand-300"
+                >
+                  <span>{r.name_ar}</span>
+                  {foreign && (
+                    <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-500">
+                      أجنبي
+                    </span>
+                  )}
+                </Link>
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>
@@ -76,6 +113,7 @@ export function ClubsPage() {
       table="teams"
       filter={(q) => q.eq('team_type', 'club')}
       detail={(id) => `/clubs/${id}`}
+      countryField="country_code"
     />
   )
 }
@@ -85,6 +123,7 @@ export function PlayersPage() {
       title="اللاعبون"
       table="players"
       detail={(id) => `/players/${id}`}
+      countryField="nationality_country_code"
     />
   )
 }
@@ -278,19 +317,27 @@ function PlayerOverviewTab({ id }: { id: string }) {
   const { data, isLoading } = useQuery({
     queryKey: ['player-overview', id],
     queryFn: async () => {
-      const [{ data: totals }, { data: clubs }] = await Promise.all([
-        supabase
-          .from('mv_player_career_totals')
-          .select('*')
-          .eq('player_id', id)
-          .maybeSingle(),
+      // Live per-season/team stats (v_player_stats), summed here — so a player's
+      // totals update immediately when a match is entered (no matview refresh).
+      const [{ data: stats }, { data: clubs }] = await Promise.all([
+        supabase.from('v_player_stats').select('*').eq('player_id', id),
         supabase
           .from('player_team_affiliations')
           .select('id, start_date, end_date, team:team_id(id, name_ar)')
           .eq('player_id', id)
           .order('start_date', { nullsFirst: false }),
       ])
-      return { totals: totals as any, clubs: (clubs ?? []) as any[] }
+      const totals = ((stats ?? []) as any[]).reduce(
+        (a, s) => ({
+          appearances: a.appearances + (s.appearances ?? 0),
+          starts: a.starts + (s.starts ?? 0),
+          sub_apps: a.sub_apps + (s.sub_apps ?? 0),
+          goals: a.goals + (s.goals ?? 0),
+          minutes: a.minutes + (s.minutes ?? 0),
+        }),
+        { appearances: 0, starts: 0, sub_apps: 0, goals: 0, minutes: 0 },
+      )
+      return { totals, clubs: (clubs ?? []) as any[] }
     },
   })
   if (isLoading) return <Spinner />
@@ -299,17 +346,13 @@ function PlayerOverviewTab({ id }: { id: string }) {
     <div className="flex flex-col gap-4">
       <Card>
         <h2 className="mb-3 font-bold text-zinc-700">إحصائيات المسيرة</h2>
-        <div className="grid grid-cols-3 gap-3 text-center sm:grid-cols-4">
+        <div className="grid grid-cols-3 gap-3 text-center sm:grid-cols-5">
           <Stat label="مباريات" value={tt?.appearances ?? 0} />
           <Stat label="أساسي" value={tt?.starts ?? 0} />
+          <Stat label="بديل" value={tt?.sub_apps ?? 0} />
           <Stat label="أهداف" value={tt?.goals ?? 0} />
           <Stat label="دقائق" value={tt?.minutes ?? 0} />
         </div>
-        {!tt && (
-          <p className="mt-3 text-xs text-zinc-400">
-            لا إحصائيات بعد (قد تحتاج المواد الأولية للتحديث).
-          </p>
-        )}
       </Card>
       {(data?.clubs ?? []).length > 0 && (
         <Card>
@@ -369,9 +412,11 @@ function PlayerMatchesTab({ id }: { id: string }) {
             <span className="text-zinc-800">
               {a.match.home?.name_ar}
               {a.match.status === 'played' ? (
-                <span className="ltr-nums mx-2 font-bold text-brand-700">
-                  {a.match.home_score} : {a.match.away_score}
-                </span>
+                <Score
+                  home={a.match.home_score}
+                  away={a.match.away_score}
+                  className="mx-2 font-bold text-brand-700"
+                />
               ) : (
                 <span className="mx-2 text-zinc-400">ضد</span>
               )}
@@ -532,9 +577,11 @@ function MatchHistory({
                   {m.home?.name_ar}
                 </span>
                 {m.status === 'played' ? (
-                  <span className="ltr-nums mx-2 font-bold text-brand-700">
-                    {m.home_score} : {m.away_score}
-                  </span>
+                  <Score
+                    home={m.home_score}
+                    away={m.away_score}
+                    className="mx-2 font-bold text-brand-700"
+                  />
                 ) : (
                   <span className="mx-2 text-zinc-400">ضد</span>
                 )}

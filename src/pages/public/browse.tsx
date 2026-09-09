@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { normalizeAr } from '@/lib/normalize'
 import { Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
 import { PublicList } from './pages'
+import { Score } from '@/components/Score'
 
 // Shared compact match-row list.
 function MatchRows({ matches }: { matches: any[] }) {
@@ -23,9 +24,11 @@ function MatchRows({ matches }: { matches: any[] }) {
             <span className="text-zinc-800">
               {m.home?.name_ar}
               {m.status === 'played' ? (
-                <span className="ltr-nums mx-2 font-bold text-brand-700">
-                  {m.home_score} : {m.away_score}
-                </span>
+                <Score
+                  home={m.home_score}
+                  away={m.away_score}
+                  className="mx-2 font-bold text-brand-700"
+                />
               ) : (
                 <span className="mx-2 text-zinc-400">ضد</span>
               )}
@@ -439,9 +442,11 @@ export function ExternalPage() {
                   <p className="text-sm text-zinc-800">
                     {m.home?.name_ar}
                     {m.status === 'played' ? (
-                      <span className="ltr-nums mx-2 font-bold text-brand-700">
-                        {m.home_score} : {m.away_score}
-                      </span>
+                      <Score
+                        home={m.home_score}
+                        away={m.away_score}
+                        className="mx-2 font-bold text-brand-700"
+                      />
                     ) : (
                       <span className="mx-2 text-zinc-400">ضد</span>
                     )}
