@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { normalizeAr } from '@/lib/normalize'
+import { bahrainiFirst } from '@/lib/sort'
 import type { Team, TeamType } from '@/lib/types'
 import { Button, EmptyState, Input, Select, Spinner } from '@/components/ui'
 
@@ -30,14 +31,18 @@ export function TeamsList() {
   })
 
   const normQ = normalizeAr(q)
-  const filtered = (data ?? []).filter((t) => {
-    if (type && t.team_type !== type) return false
-    if (!normQ) return true
-    return (
-      normalizeAr(t.name_ar).includes(normQ) ||
-      (t.name_en?.toLowerCase().includes(q.toLowerCase()) ?? false)
-    )
-  })
+  const filtered = bahrainiFirst(
+    (data ?? []).filter((t) => {
+      if (type && t.team_type !== type) return false
+      if (!normQ) return true
+      return (
+        normalizeAr(t.name_ar).includes(normQ) ||
+        (t.name_en?.toLowerCase().includes(q.toLowerCase()) ?? false)
+      )
+    }),
+    (t) => t.country_code,
+    (t) => t.name_ar,
+  )
 
   return (
     <div className="flex flex-col gap-4">

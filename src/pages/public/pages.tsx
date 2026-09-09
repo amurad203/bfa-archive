@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { normalizeAr } from '@/lib/normalize'
+import { bahrainiFirst } from '@/lib/sort'
 import { Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
 import { StoredImage } from '@/components/StoredImage'
 import { Tabs } from '@/components/Tabs'
@@ -46,7 +47,7 @@ export function PublicList({
     },
   })
   const nq = normalizeAr(q)
-  const items = (data ?? []).filter((r) => {
+  let items = (data ?? []).filter((r) => {
     if (nq && !normalizeAr(r.name_ar).includes(nq)) return false
     if (countryField && nat) {
       const isBh = r[countryField] === 'BH'
@@ -55,6 +56,13 @@ export function PublicList({
     }
     return true
   })
+  if (countryField) {
+    items = bahrainiFirst(
+      items,
+      (r) => r[countryField] as string | null,
+      (r) => r.name_ar,
+    )
+  }
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-bold text-zinc-800">{title}</h1>

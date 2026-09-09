@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
+import { bahrainiFirst } from './sort'
 import type { Country } from './types'
 
 export interface RefTeam {
@@ -8,11 +9,13 @@ export interface RefTeam {
   name_en: string | null
   team_type: 'club' | 'national_team'
   age_category: string | null
+  country_code: string | null
 }
 export interface RefNamed {
   id: string
   name_ar: string
   name_en: string | null
+  country_code?: string | null
 }
 export interface RefSeason {
   id: string
@@ -31,10 +34,14 @@ export function useTeams() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('teams')
-        .select('id, name_ar, name_en, team_type, age_category')
+        .select('id, name_ar, name_en, team_type, age_category, country_code')
         .order('name_ar')
       if (error) throw error
-      return data as RefTeam[]
+      return bahrainiFirst(
+        data as RefTeam[],
+        (t) => t.country_code,
+        (t) => t.name_ar,
+      )
     },
   })
 }
@@ -45,10 +52,14 @@ export function usePlayers() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('players')
-        .select('id, name_ar, name_en')
+        .select('id, name_ar, name_en, nationality_country_code')
         .order('name_ar')
       if (error) throw error
-      return data as RefNamed[]
+      return bahrainiFirst(
+        (data ?? []) as any[],
+        (p) => p.nationality_country_code,
+        (p) => p.name_ar,
+      ) as RefNamed[]
     },
   })
 }
@@ -59,10 +70,14 @@ export function useCoaches() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('coaches')
-        .select('id, name_ar, name_en')
+        .select('id, name_ar, name_en, nationality_country_code')
         .order('name_ar')
       if (error) throw error
-      return data as RefNamed[]
+      return bahrainiFirst(
+        (data ?? []) as any[],
+        (c) => c.nationality_country_code,
+        (c) => c.name_ar,
+      ) as RefNamed[]
     },
   })
 }

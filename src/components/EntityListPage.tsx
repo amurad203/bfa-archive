@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { normalizeAr } from '@/lib/normalize'
+import { bahrainiFirst } from '@/lib/sort'
 import { Button, EmptyState, Input, Spinner } from './ui'
 
 export interface ListItem {
@@ -25,6 +26,8 @@ interface Props {
   /** Map a raw row to the display shape. */
   toItem: (row: Record<string, unknown>) => ListItem
   queryKey: string
+  /** Column holding country code — enables Bahrain-first ordering. */
+  countryField?: string
 }
 
 /** Reusable admin list: search + add + rows linking to an edit page. */
@@ -37,6 +40,7 @@ export function EntityListPage({
   editPath,
   toItem,
   queryKey,
+  countryField,
 }: Props) {
   const [q, setQ] = useState('')
 
@@ -48,7 +52,15 @@ export function EntityListPage({
         .select(select)
         .order(orderBy)
       if (error) throw error
-      return (data as unknown as Record<string, unknown>[]).map(toItem)
+      let rows = data as unknown as Record<string, unknown>[]
+      if (countryField) {
+        rows = bahrainiFirst(
+          rows,
+          (r) => r[countryField] as string | null,
+          (r) => (r.name_ar as string) ?? '',
+        )
+      }
+      return rows.map(toItem)
     },
   })
 

@@ -59,8 +59,9 @@ export function PlayersList() {
     <EntityListPage
       title="اللاعبون"
       table="players"
-      select="id, name_ar, name_en, known_as"
+      select="id, name_ar, name_en, known_as, nationality_country_code"
       orderBy="name_ar"
+      countryField="nationality_country_code"
       addPath="/admin/players/new"
       editPath={(id) => `/admin/players/${id}/edit`}
       queryKey="players-list"
@@ -117,8 +118,9 @@ export function CoachesList() {
     <EntityListPage
       title="المدربون"
       table="coaches"
-      select="id, name_ar, name_en"
+      select="id, name_ar, name_en, nationality_country_code"
       orderBy="name_ar"
+      countryField="nationality_country_code"
       addPath="/admin/coaches/new"
       editPath={(id) => `/admin/coaches/${id}/edit`}
       queryKey="coaches-list"
