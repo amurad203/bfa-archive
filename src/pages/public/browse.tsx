@@ -245,23 +245,40 @@ export function SeasonsPage() {
   )
 }
 
+const compTypeLabels: Record<string, string> = {
+  league: 'دوري',
+  cup: 'كأس',
+  super_cup: 'سوبر',
+  tournament: 'بطولة',
+  qualifier: 'تصفيات',
+  friendly: 'ودية',
+}
+
 export function SeasonDetail() {
   const { id } = useParams()
   const { data, isLoading } = useQuery({
     queryKey: ['public-season', id],
     queryFn: async () => {
-      const { data: season } = await supabase
-        .from('seasons')
-        .select('label')
-        .eq('id', id!)
-        .single()
-      const { data: matches } = await supabase
-        .from('matches')
-        .select(matchSelect)
-        .eq('season_id', id!)
-        .order('match_date', { ascending: false })
-        .limit(200)
-      return { season: season as any, matches: (matches ?? []) as any[] }
+      const [{ data: season }, { data: comps }, { count: friendlies }] =
+        await Promise.all([
+          supabase.from('seasons').select('label').eq('id', id!).single(),
+          supabase
+            .from('competition_seasons')
+            .select(
+              'id, competition:competition_id(name_ar, competition_type, scope)',
+            )
+            .eq('season_id', id!),
+          supabase
+            .from('matches')
+            .select('*', { count: 'exact', head: true })
+            .eq('season_id', id!)
+            .is('competition_season_id', null),
+        ])
+      return {
+        season: season as any,
+        comps: (comps ?? []) as any[],
+        friendlies: friendlies ?? 0,
+      }
     },
   })
   if (isLoading) return <Spinner />
@@ -272,7 +289,180 @@ export function SeasonDetail() {
       <h1 className="ltr-nums text-xl font-bold text-zinc-800">
         موسم {data.season.label}
       </h1>
-      <MatchRows matches={data.matches} />
+      <p className="text-sm text-zinc-500">
+        اختر بطولة لعرض مبارياتها وترتيبها
+      </p>
+      {data.comps.length === 0 ? (
+        <EmptyState title="لا بطولات موثّقة في هذا الموسم بعد" />
+      ) : (
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {data.comps.map((c) => (
+            <li key={c.id}>
+              <Link
+                to={`/competition-seasons/${c.id}`}
+                className="flex min-h-14 items-center justify-between rounded-lg border border-zinc-200 bg-white px-4 hover:border-brand-300"
+              >
+                <span className="font-medium text-zinc-800">
+                  {c.competition?.name_ar}
+                </span>
+                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500">
+                  {compTypeLabels[c.competition?.competition_type] ?? ''}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Competition-season: fixtures + standings (league) or by-stage (knockout).
+// ---------------------------------------------------------------------------
+interface TableRow {
+  teamId: string
+  name: string
+  p: number
+  w: number
+  d: number
+  l: number
+  gf: number
+  ga: number
+  pts: number
+}
+
+export function CompetitionSeasonDetail() {
+  const { id } = useParams()
+  const { data, isLoading } = useQuery({
+    queryKey: ['public-comp-season', id],
+    queryFn: async () => {
+      const { data: cs } = await supabase
+        .from('competition_seasons')
+        .select(
+          'id, competition:competition_id(name_ar, competition_type), season:season_id(label)',
+        )
+        .eq('id', id!)
+        .single()
+      const { data: matches } = await supabase
+        .from('matches')
+        .select(
+          `id, match_date, stage, status, home_team_id, away_team_id, home_score, away_score,
+           home:home_team_id(name_ar), away:away_team_id(name_ar)`,
+        )
+        .eq('competition_season_id', id!)
+        .order('match_date', { ascending: true })
+      return { cs: cs as any, matches: (matches ?? []) as any[] }
+    },
+  })
+
+  const table = useMemo<TableRow[]>(() => {
+    const rows = new Map<string, TableRow>()
+    const ensure = (tid: string, name: string) => {
+      let r = rows.get(tid)
+      if (!r) {
+        r = { teamId: tid, name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }
+        rows.set(tid, r)
+      }
+      return r
+    }
+    for (const m of data?.matches ?? []) {
+      if (m.status !== 'played' || m.home_score == null || m.away_score == null)
+        continue
+      const h = ensure(m.home_team_id, m.home?.name_ar ?? '—')
+      const a = ensure(m.away_team_id, m.away?.name_ar ?? '—')
+      h.p++
+      a.p++
+      h.gf += m.home_score
+      h.ga += m.away_score
+      a.gf += m.away_score
+      a.ga += m.home_score
+      if (m.home_score > m.away_score) {
+        h.w++
+        h.pts += 3
+        a.l++
+      } else if (m.home_score < m.away_score) {
+        a.w++
+        a.pts += 3
+        h.l++
+      } else {
+        h.d++
+        a.d++
+        h.pts++
+        a.pts++
+      }
+    }
+    return [...rows.values()].sort(
+      (x, y) => y.pts - x.pts || y.gf - y.ga - (x.gf - x.ga) || y.gf - x.gf,
+    )
+  }, [data?.matches])
+
+  if (isLoading) return <Spinner />
+  if (!data?.cs)
+    return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
+  const isLeague = data.cs.competition?.competition_type === 'league'
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <h1 className="text-xl font-bold text-zinc-800">
+          {data.cs.competition?.name_ar}
+        </h1>
+        {data.cs.season && (
+          <p className="ltr-nums text-sm text-zinc-500">
+            موسم {data.cs.season.label}
+          </p>
+        )}
+      </div>
+
+      {isLeague && table.length > 0 && (
+        <Card>
+          <h2 className="mb-3 font-bold text-zinc-700">جدول الترتيب</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-zinc-400">
+                  <th className="p-1 text-start">#</th>
+                  <th className="p-1 text-start">الفريق</th>
+                  <th className="ltr-nums p-1">لعب</th>
+                  <th className="ltr-nums p-1">ف</th>
+                  <th className="ltr-nums p-1">ت</th>
+                  <th className="ltr-nums p-1">خ</th>
+                  <th className="ltr-nums p-1">له</th>
+                  <th className="ltr-nums p-1">عليه</th>
+                  <th className="ltr-nums p-1 font-bold">نقاط</th>
+                </tr>
+              </thead>
+              <tbody>
+                {table.map((r, i) => (
+                  <tr key={r.teamId} className="border-t border-zinc-100">
+                    <td className="ltr-nums p-1 text-zinc-400">{i + 1}</td>
+                    <td className="p-1 text-zinc-800">{r.name}</td>
+                    <td className="ltr-nums p-1 text-center">{r.p}</td>
+                    <td className="ltr-nums p-1 text-center">{r.w}</td>
+                    <td className="ltr-nums p-1 text-center">{r.d}</td>
+                    <td className="ltr-nums p-1 text-center">{r.l}</td>
+                    <td className="ltr-nums p-1 text-center">{r.gf}</td>
+                    <td className="ltr-nums p-1 text-center">{r.ga}</td>
+                    <td className="ltr-nums p-1 text-center font-bold text-brand-700">
+                      {r.pts}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      <Card>
+        <h2 className="mb-3 font-bold text-zinc-700">المباريات</h2>
+        {data.matches.length === 0 ? (
+          <p className="text-xs text-zinc-400">لا مباريات بعد.</p>
+        ) : (
+          <MatchRows matches={data.matches} />
+        )}
+      </Card>
     </div>
   )
 }

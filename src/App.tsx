@@ -12,6 +12,7 @@ import { StatisticsCenter } from '@/pages/public/Statistics'
 import {
   SeasonsPage,
   SeasonDetail,
+  CompetitionSeasonDetail,
   SourcesPage,
   ExternalPage,
   CoachesPage,
@@ -67,6 +68,10 @@ export default function App() {
             <Route path="national-teams" element={<NationalTeamsPage />} />
             <Route path="seasons" element={<SeasonsPage />} />
             <Route path="seasons/:id" element={<SeasonDetail />} />
+            <Route
+              path="competition-seasons/:id"
+              element={<CompetitionSeasonDetail />}
+            />
             <Route path="sources" element={<SourcesPage />} />
             <Route path="external" element={<ExternalPage />} />
             <Route path="head-to-head" element={<HeadToHead />} />
