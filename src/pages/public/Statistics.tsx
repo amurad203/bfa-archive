@@ -60,31 +60,49 @@ export function StatisticsCenter() {
   const { data, isLoading } = useQuery({
     queryKey: ['statistics'],
     queryFn: async () => {
-      const [goalsRes, appsRes, coachStatsRes, coachesRes] = await Promise.all([
-        supabase
-          .from('goals')
-          .select('scorer_player_id, scorer:scorer_player_id(name_ar)')
-          .eq('is_own_goal', false)
-          .is('deleted_at', null)
-          .not('scorer_player_id', 'is', null),
-        supabase
-          .from('appearances')
-          .select('player_id, player:player_id(name_ar)')
-          .is('deleted_at', null),
-        supabase.from('v_coach_stats').select('coach_id, matches'),
-        supabase.from('coaches').select('id, name_ar'),
-      ])
+      // All player leaderboards come from one live source (v_player_stats),
+      // summed per player — goals, appearances, and minutes stay current.
+      const [statsRes, playersRes, coachStatsRes, coachesRes] =
+        await Promise.all([
+          supabase
+            .from('v_player_stats')
+            .select('player_id, appearances, goals, minutes'),
+          supabase.from('players').select('id, name_ar'),
+          supabase.from('v_coach_stats').select('coach_id, matches'),
+          supabase.from('coaches').select('id, name_ar'),
+        ])
 
-      const scorers = tally(
-        (goalsRes.data ?? []) as any[],
-        (g) => g.scorer_player_id,
-        (g) => g.scorer?.name_ar ?? '—',
+      const playerNames = new Map(
+        ((playersRes.data ?? []) as any[]).map((p) => [p.id, p.name_ar]),
       )
-      const apps = tally(
-        (appsRes.data ?? []) as any[],
-        (a) => a.player_id,
-        (a) => a.player?.name_ar ?? '—',
-      )
+      const agg = new Map<
+        string,
+        { goals: number; apps: number; minutes: number }
+      >()
+      for (const s of (statsRes.data ?? []) as any[]) {
+        const cur = agg.get(s.player_id) ?? { goals: 0, apps: 0, minutes: 0 }
+        cur.goals += s.goals ?? 0
+        cur.apps += s.appearances ?? 0
+        cur.minutes += s.minutes ?? 0
+        agg.set(s.player_id, cur)
+      }
+      const board = (
+        pick: (v: { goals: number; apps: number; minutes: number }) => number,
+      ): Row[] =>
+        [...agg.entries()]
+          .map(([id, v]) => ({
+            id,
+            name: playerNames.get(id) ?? '—',
+            value: pick(v),
+          }))
+          .filter((r) => r.value > 0)
+          .sort((a, b) => b.value - a.value)
+          .slice(0, 20)
+
+      const scorers = board((v) => v.goals)
+      const apps = board((v) => v.apps)
+      const minutes = board((v) => v.minutes)
+
       const coachNames = new Map(
         ((coachesRes.data ?? []) as any[]).map((c) => [c.id, c.name_ar]),
       )
@@ -100,7 +118,7 @@ export function StatisticsCenter() {
         .sort((a, b) => b.value - a.value)
         .slice(0, 20)
 
-      return { scorers, apps, coaches }
+      return { scorers, apps, minutes, coaches }
     },
   })
 
@@ -109,6 +127,7 @@ export function StatisticsCenter() {
   const empty =
     (data?.scorers.length ?? 0) === 0 &&
     (data?.apps.length ?? 0) === 0 &&
+    (data?.minutes.length ?? 0) === 0 &&
     (data?.coaches.length ?? 0) === 0
 
   return (
@@ -135,6 +154,12 @@ export function StatisticsCenter() {
             hrefBase="/players"
           />
           <Leaderboard
+            title="الأكثر دقائق لعب"
+            rows={data!.minutes}
+            unit="دقيقة"
+            hrefBase="/players"
+          />
+          <Leaderboard
             title="المدربون الأكثر مباريات"
             rows={data!.coaches}
             unit="مباراة"
@@ -155,19 +180,4 @@ export function StatisticsCenter() {
       )}
     </div>
   )
-}
-
-function tally<T>(
-  rows: T[],
-  idOf: (r: T) => string,
-  nameOf: (r: T) => string,
-): Row[] {
-  const m = new Map<string, Row>()
-  for (const r of rows) {
-    const id = idOf(r)
-    const cur = m.get(id) ?? { id, name: nameOf(r), value: 0 }
-    cur.value++
-    m.set(id, cur)
-  }
-  return [...m.values()].sort((a, b) => b.value - a.value).slice(0, 20)
 }
