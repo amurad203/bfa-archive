@@ -16,45 +16,50 @@ interface Hit {
 
 interface Group {
   key: string
+  /** Tab this group belongs to (parent tab; sub-groups share it). */
+  tab: TabLabel
   title: string
   emoji: string
   hits: Hit[]
 }
 
-async function searchTable(
+async function searchTable<T extends Record<string, unknown>>(
   table: string,
   cols: string,
   term: string,
-  toHit: (r: Record<string, unknown>) => Hit,
-): Promise<Hit[]> {
+): Promise<T[]> {
   const { data, error } = await supabase
     .from(table)
     .select(cols)
     .ilike('name_ar_normalized', `%${term}%`)
     .limit(50)
   if (error) return []
-  return (data as unknown as Record<string, unknown>[]).map(toHit)
+  return (data ?? []) as unknown as T[]
 }
 
-const GROUP_META: Record<string, { title: string; emoji: string }> = {
-  clubs: { title: 'الأندية', emoji: '🛡️' },
-  nationals: { title: 'المنتخبات', emoji: '🇧🇭' },
-  players: { title: 'اللاعبون', emoji: '👤' },
-  coaches: { title: 'المدربون', emoji: '🎯' },
-  stadiums: { title: 'الملاعب', emoji: '🏟️' },
-  competitions: { title: 'البطولات', emoji: '🏆' },
-}
-
-const ALL_TABS = [
+// Fixed set of tab labels — sub-groups (بحريني / أجنبي) roll up to the parent
+// tab so the tab strip stays short.
+const TAB_LABELS = [
   'الكل',
-  ...Object.values(GROUP_META).map((m) => m.title),
+  'الأندية',
+  'المنتخبات',
+  'اللاعبون',
+  'المدربون',
+  'الملاعب',
+  'البطولات',
 ] as const
+type TabLabel = (typeof TAB_LABELS)[number]
+
+/** True when the row is Bahraini — null country counts as Bahraini. */
+function isBh(c: string | null | undefined) {
+  return !c || c === 'BH'
+}
 
 export function SearchPage() {
   const [params] = useSearchParams()
   const q = params.get('q')?.trim() ?? ''
   const nq = normalizeAr(q)
-  const [tab, setTab] = useState<(typeof ALL_TABS)[number]>('الكل')
+  const [tab, setTab] = useState<TabLabel>('الكل')
 
   const { data, isLoading } = useQuery({
     queryKey: ['search', nq],
@@ -62,73 +67,161 @@ export function SearchPage() {
     queryFn: async (): Promise<Group[]> => {
       const [teams, players, coaches, stadiums, competitions] =
         await Promise.all([
-          searchTable(
+          searchTable<any>(
             'teams',
-            'id, name_ar, name_en, team_type, logo_url',
+            'id, name_ar, name_en, team_type, country_code, logo_url',
             nq,
-            (r) => ({
-              id: r.id as string,
-              label: r.name_ar as string,
-              sub: (r.name_en as string) ?? null,
-              photo: (r.logo_url as string) ?? null,
-              to: `/clubs/${r.id}`,
-            }),
           ),
-          searchTable(
+          searchTable<any>(
             'players',
-            'id, name_ar, name_en, photo_url',
+            'id, name_ar, name_en, nationality_country_code, photo_url',
             nq,
-            (r) => ({
-              id: r.id as string,
-              label: r.name_ar as string,
-              sub: (r.name_en as string) ?? null,
-              photo: (r.photo_url as string) ?? null,
-              to: `/players/${r.id}`,
-            }),
           ),
-          searchTable(
+          searchTable<any>(
             'coaches',
-            'id, name_ar, name_en, photo_url',
+            'id, name_ar, name_en, nationality_country_code, photo_url',
             nq,
-            (r) => ({
-              id: r.id as string,
-              label: r.name_ar as string,
-              sub: (r.name_en as string) ?? null,
-              photo: (r.photo_url as string) ?? null,
-              to: `/coaches/${r.id}`,
-            }),
           ),
-          searchTable('stadiums', 'id, name_ar, city', nq, (r) => ({
-            id: r.id as string,
-            label: r.name_ar as string,
-            sub: (r.city as string) ?? null,
-            to: `/stadiums/${r.id}`,
-          })),
-          searchTable('competitions', 'id, name_ar, logo_url', nq, (r) => ({
-            id: r.id as string,
-            label: r.name_ar as string,
-            photo: (r.logo_url as string) ?? null,
-            to: '#',
-          })),
+          searchTable<any>('stadiums', 'id, name_ar, city, country_code', nq),
+          searchTable<any>('competitions', 'id, name_ar, logo_url', nq),
         ])
-      const groups: Group[] = [
-        { key: 'clubs', ...GROUP_META.clubs, hits: teams },
-        { key: 'players', ...GROUP_META.players, hits: players },
-        { key: 'coaches', ...GROUP_META.coaches, hits: coaches },
-        { key: 'stadiums', ...GROUP_META.stadiums, hits: stadiums },
-        {
-          key: 'competitions',
-          ...GROUP_META.competitions,
-          hits: competitions,
-        },
-      ]
-      return groups.filter((g) => g.hits.length > 0)
+
+      // Build hits per source
+      const clubs = teams.filter((t) => t.team_type !== 'national_team')
+      const nationals = teams.filter((t) => t.team_type === 'national_team')
+
+      const teamHit = (r: any): Hit => ({
+        id: r.id,
+        label: r.name_ar,
+        sub: r.name_en ?? null,
+        photo: r.logo_url ?? null,
+        to: `/clubs/${r.id}`,
+      })
+      const playerHit = (r: any): Hit => ({
+        id: r.id,
+        label: r.name_ar,
+        sub: r.name_en ?? null,
+        photo: r.photo_url ?? null,
+        to: `/players/${r.id}`,
+      })
+      const coachHit = (r: any): Hit => ({
+        id: r.id,
+        label: r.name_ar,
+        sub: r.name_en ?? null,
+        photo: r.photo_url ?? null,
+        to: `/coaches/${r.id}`,
+      })
+      const stadiumHit = (r: any): Hit => ({
+        id: r.id,
+        label: r.name_ar,
+        sub: r.city ?? null,
+        to: `/stadiums/${r.id}`,
+      })
+      const compHit = (r: any): Hit => ({
+        id: r.id,
+        label: r.name_ar,
+        photo: r.logo_url ?? null,
+        to: '#',
+      })
+
+      // Split into Bahraini vs foreign groups where relevant.
+      const split = <T,>(
+        rows: T[],
+        countryOf: (r: T) => string | null | undefined,
+      ) => {
+        const bh: T[] = []
+        const fg: T[] = []
+        for (const r of rows) (isBh(countryOf(r)) ? bh : fg).push(r)
+        return { bh, fg }
+      }
+
+      const clubsSplit = split(clubs, (r: any) => r.country_code)
+      const playersSplit = split(
+        players,
+        (r: any) => r.nationality_country_code,
+      )
+      const coachesSplit = split(
+        coaches,
+        (r: any) => r.nationality_country_code,
+      )
+      const stadiumsSplit = split(stadiums, (r: any) => r.country_code)
+
+      const groups: Group[] = []
+      const push = (
+        key: string,
+        tab: TabLabel,
+        title: string,
+        emoji: string,
+        rows: any[],
+        toHit: (r: any) => Hit,
+      ) => {
+        if (rows.length > 0)
+          groups.push({ key, tab, title, emoji, hits: rows.map(toHit) })
+      }
+
+      push('clubs-bh', 'الأندية', 'أندية بحرينية', '🛡️', clubsSplit.bh, teamHit)
+      push('clubs-fg', 'الأندية', 'أندية أجنبية', '🛡️', clubsSplit.fg, teamHit)
+      push('nationals', 'المنتخبات', 'المنتخبات', '🇧🇭', nationals, teamHit)
+      push(
+        'players-bh',
+        'اللاعبون',
+        'لاعبون بحرينيون',
+        '👤',
+        playersSplit.bh,
+        playerHit,
+      )
+      push(
+        'players-fg',
+        'اللاعبون',
+        'لاعبون أجانب',
+        '👤',
+        playersSplit.fg,
+        playerHit,
+      )
+      push(
+        'coaches-bh',
+        'المدربون',
+        'مدربون بحرينيون',
+        '🎯',
+        coachesSplit.bh,
+        coachHit,
+      )
+      push(
+        'coaches-fg',
+        'المدربون',
+        'مدربون أجانب',
+        '🎯',
+        coachesSplit.fg,
+        coachHit,
+      )
+      push(
+        'stadiums-bh',
+        'الملاعب',
+        'ملاعب بحرينية',
+        '🏟️',
+        stadiumsSplit.bh,
+        stadiumHit,
+      )
+      push(
+        'stadiums-fg',
+        'الملاعب',
+        'ملاعب أجنبية',
+        '🏟️',
+        stadiumsSplit.fg,
+        stadiumHit,
+      )
+      push('competitions', 'البطولات', 'البطولات', '🏆', competitions, compHit)
+
+      return groups
     },
   })
 
   const all = data ?? []
   const total = all.reduce((n, g) => n + g.hits.length, 0)
-  const visible = tab === 'الكل' ? all : all.filter((g) => g.title === tab)
+  const visible = tab === 'الكل' ? all : all.filter((g) => g.tab === tab)
+  const parentTabs: TabLabel[] = [
+    ...new Set(all.map((g) => g.tab)),
+  ] as TabLabel[]
 
   return (
     <div className="flex flex-col gap-5">
@@ -141,7 +234,11 @@ export function SearchPage() {
         {nq && !isLoading && (
           <p className="mt-1 text-sm text-ink-soft">
             <span className="ltr-nums font-semibold text-ink">{total}</span>{' '}
-            نتيجة عبر {all.length} أقسام
+            نتيجة عبر{' '}
+            <span className="ltr-nums font-semibold text-ink">
+              {parentTabs.length}
+            </span>{' '}
+            أقسام
           </p>
         )}
       </section>
@@ -157,18 +254,20 @@ export function SearchPage() {
         />
       ) : (
         <>
-          {/* Section tabs */}
+          {/* Section tabs (parent tabs only; بحريني/أجنبي split shows inside) */}
           <div className="flex flex-wrap gap-1 border-b border-line">
-            {(['الكل', ...all.map((g) => g.title)] as const).map((t) => {
+            {['الكل' as TabLabel, ...parentTabs].map((t) => {
               const count =
                 t === 'الكل'
                   ? total
-                  : (all.find((g) => g.title === t)?.hits.length ?? 0)
+                  : all
+                      .filter((g) => g.tab === t)
+                      .reduce((n, g) => n + g.hits.length, 0)
               const active = tab === t
               return (
                 <button
                   key={t}
-                  onClick={() => setTab(t as (typeof ALL_TABS)[number])}
+                  onClick={() => setTab(t)}
                   className={`flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
                     active
                       ? 'border-brand-600 text-brand-700'

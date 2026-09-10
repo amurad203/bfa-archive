@@ -55,22 +55,22 @@ export function LiveSearch() {
         await Promise.all([
           supabase
             .from('teams')
-            .select('id, name_ar, name_en, logo_url, team_type')
+            .select('id, name_ar, name_en, logo_url, team_type, country_code')
             .ilike('name_ar_normalized', pattern)
-            .limit(5),
+            .limit(6),
           supabase
             .from('players')
-            .select('id, name_ar, name_en, photo_url')
+            .select('id, name_ar, name_en, photo_url, nationality_country_code')
             .ilike('name_ar_normalized', pattern)
-            .limit(5),
+            .limit(6),
           supabase
             .from('coaches')
-            .select('id, name_ar, name_en, photo_url')
+            .select('id, name_ar, name_en, photo_url, nationality_country_code')
             .ilike('name_ar_normalized', pattern)
             .limit(5),
           supabase
             .from('stadiums')
-            .select('id, name_ar, city')
+            .select('id, name_ar, city, country_code')
             .ilike('name_ar_normalized', pattern)
             .limit(4),
           supabase
@@ -80,8 +80,22 @@ export function LiveSearch() {
             .limit(4),
         ])
 
+      // Null country counts as Bahraini (see earlier design note).
+      const isBh = (c: string | null | undefined) => !c || c === 'BH'
+      // Sort Bahraini first, then foreign, each group keeping arrival order.
+      const bhFirst = <T,>(rows: T[], countryOf: (r: T) => any) =>
+        [...rows].sort((a, b) => {
+          const av = isBh(countryOf(a)) ? 0 : 1
+          const bv = isBh(countryOf(b)) ? 0 : 1
+          return av - bv
+        })
+
       const hits: Hit[] = []
-      for (const t of (teams.data ?? []) as any[]) {
+      const sortedTeams = bhFirst(
+        (teams.data ?? []) as any[],
+        (t) => t.country_code,
+      )
+      for (const t of sortedTeams) {
         hits.push({
           id: t.id,
           label: t.name_ar,
@@ -91,7 +105,10 @@ export function LiveSearch() {
           to: `/clubs/${t.id}`,
         })
       }
-      for (const p of (players.data ?? []) as any[]) {
+      for (const p of bhFirst(
+        (players.data ?? []) as any[],
+        (r) => r.nationality_country_code,
+      )) {
         hits.push({
           id: p.id,
           label: p.name_ar,
@@ -101,7 +118,10 @@ export function LiveSearch() {
           to: `/players/${p.id}`,
         })
       }
-      for (const c of (coaches.data ?? []) as any[]) {
+      for (const c of bhFirst(
+        (coaches.data ?? []) as any[],
+        (r) => r.nationality_country_code,
+      )) {
         hits.push({
           id: c.id,
           label: c.name_ar,
@@ -111,7 +131,10 @@ export function LiveSearch() {
           to: `/coaches/${c.id}`,
         })
       }
-      for (const s of (stadiums.data ?? []) as any[]) {
+      for (const s of bhFirst(
+        (stadiums.data ?? []) as any[],
+        (r) => r.country_code,
+      )) {
         hits.push({
           id: s.id,
           label: s.name_ar,
