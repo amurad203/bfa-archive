@@ -214,9 +214,17 @@ function ResultGroup({ group }: { group: Group }) {
           {group.hits.length}
         </span>
       </div>
-      <ul className="grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 sm:divide-x-reverse">
-        {group.hits.map((h) => (
-          <li key={h.id}>
+      <ul className="grid grid-cols-1 sm:grid-cols-2">
+        {group.hits.map((h, i) => (
+          <li
+            key={h.id}
+            className={[
+              'border-b border-line',
+              // Add a vertical divider between the two columns on sm+.
+              // Since we're RTL, "border-s" draws on the RIGHT column's left edge.
+              i % 2 === 0 ? 'sm:border-s sm:border-line' : '',
+            ].join(' ')}
+          >
             {h.to === '#' ? (
               <span className="flex min-h-14 items-center gap-3 px-4 py-2 opacity-60">
                 <Crest value={h.photo} name={h.label} size={32} />
