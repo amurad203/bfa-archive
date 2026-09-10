@@ -44,6 +44,23 @@ function MatchRows({ matches }: { matches: any[] }) {
 const matchSelect =
   'id, match_date, status, home_score, away_score, home:home_team_id(name_ar), away:away_team_id(name_ar)'
 
+/**
+ * Bidi-safe numeric span for use inside RTL cells. Renders as an
+ * LTR-isolated inline-block with tabular figures, so `text-center` on the
+ * parent actually centers the digit instead of letting it drift to the edge.
+ */
+function Num({ children }: { children: React.ReactNode }) {
+  return (
+    <span
+      dir="ltr"
+      className="inline-block tabular-nums"
+      style={{ unicodeBidi: 'isolate' }}
+    >
+      {children}
+    </span>
+  )
+}
+
 function StatRow({ items }: { items: { label: string; value: number }[] }) {
   return (
     <Card>
@@ -447,30 +464,30 @@ export function CompetitionSeasonDetail() {
                     key={r.teamId}
                     className="border-t border-line hover:bg-ground"
                   >
-                    <td className="w-10 px-2 py-2 text-center text-ink-soft tabular-nums">
-                      {i + 1}
+                    <td className="w-10 px-2 py-2 text-center text-ink-soft">
+                      <Num>{i + 1}</Num>
                     </td>
                     <td className="px-3 py-2 font-medium text-ink">{r.name}</td>
-                    <td className="w-12 px-1 py-2 text-center tabular-nums">
-                      {r.p}
+                    <td className="w-12 px-1 py-2 text-center">
+                      <Num>{r.p}</Num>
                     </td>
-                    <td className="w-12 px-1 py-2 text-center tabular-nums">
-                      {r.w}
+                    <td className="w-12 px-1 py-2 text-center">
+                      <Num>{r.w}</Num>
                     </td>
-                    <td className="w-12 px-1 py-2 text-center tabular-nums">
-                      {r.d}
+                    <td className="w-12 px-1 py-2 text-center">
+                      <Num>{r.d}</Num>
                     </td>
-                    <td className="w-12 px-1 py-2 text-center tabular-nums">
-                      {r.l}
+                    <td className="w-12 px-1 py-2 text-center">
+                      <Num>{r.l}</Num>
                     </td>
-                    <td className="w-12 px-1 py-2 text-center tabular-nums">
-                      {r.gf}
+                    <td className="w-12 px-1 py-2 text-center">
+                      <Num>{r.gf}</Num>
                     </td>
-                    <td className="w-12 px-1 py-2 text-center tabular-nums">
-                      {r.ga}
+                    <td className="w-12 px-1 py-2 text-center">
+                      <Num>{r.ga}</Num>
                     </td>
-                    <td className="w-14 px-2 py-2 text-center font-bold tabular-nums text-brand-600">
-                      {r.pts}
+                    <td className="w-14 px-2 py-2 text-center font-bold text-brand-600">
+                      <Num>{r.pts}</Num>
                     </td>
                   </tr>
                 ))}
