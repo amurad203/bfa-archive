@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { NavLink, Link, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Link, Outlet } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
+import { LiveSearch } from './LiveSearch'
 
 const nav = [
   { to: '/', label: 'الرئيسية', end: true },
@@ -15,8 +15,6 @@ const nav = [
 
 export function PublicLayout() {
   const { isEditor, signOut } = useAuth()
-  const navigate = useNavigate()
-  const [q, setQ] = useState('')
 
   return (
     <div className="flex min-h-screen flex-col bg-ground">
@@ -32,21 +30,7 @@ export function PublicLayout() {
             </span>
           </Link>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (q.trim())
-                navigate(`/search?q=${encodeURIComponent(q.trim())}`)
-            }}
-            className="flex flex-1 justify-center"
-          >
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="ابحث عن لاعب، نادٍ، مباراة…"
-              className="h-9 w-full max-w-md rounded-full border border-white/15 bg-white/10 px-4 text-sm text-white placeholder:text-white/50 focus:border-white/40 focus:bg-white/15 focus:outline-none"
-            />
-          </form>
+          <LiveSearch />
 
           <div className="flex shrink-0 items-center gap-2 text-sm">
             {isEditor && (
