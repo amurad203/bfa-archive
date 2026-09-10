@@ -47,7 +47,7 @@ export function PublicLayout() {
             <img
               src="/logo.png"
               alt="أرشيف الكرة البحرينية"
-              className="size-9 object-contain"
+              className="size-14 object-contain"
             />
             <span className="hidden text-sm font-extrabold sm:block">
               أرشيف الكرة البحرينية
