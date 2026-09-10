@@ -7,6 +7,7 @@ import { bahrainiFirst } from '@/lib/sort'
 import { Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
 import { StoredImage } from '@/components/StoredImage'
 import { Crest } from '@/components/Crest'
+import { EditLink, EditLinkSolid } from '@/components/EditLink'
 import { Tabs } from '@/components/Tabs'
 import { Score } from '@/components/Score'
 
@@ -316,7 +317,10 @@ export function ClubDetail() {
   if (!t) return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
   return (
     <div className="flex flex-col gap-5">
-      <Card>
+      <Card className="relative">
+        <div className="absolute end-3 top-3">
+          <EditLinkSolid to={`/admin/teams/${id}/edit`} />
+        </div>
         <div className="flex items-center gap-4">
           <StoredImage
             value={t.logo_url}
@@ -716,12 +720,15 @@ export function PlayerDetail() {
     <div className="flex flex-col gap-5">
       {/* Hero */}
       <div
-        className="overflow-hidden rounded-2xl text-white shadow-sm"
+        className="relative overflow-hidden rounded-2xl text-white shadow-sm"
         style={{
           background:
             'linear-gradient(135deg, var(--color-brand-900), var(--color-brand-700) 60%, var(--color-brand-500))',
         }}
       >
+        <div className="absolute end-3 top-3 z-10">
+          <EditLink to={`/admin/players/${id}/edit`} />
+        </div>
         <div className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center sm:p-6">
           <StoredImage
             value={p.photo_url}

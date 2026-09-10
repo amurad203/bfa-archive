@@ -5,6 +5,7 @@ import { Card, Spinner } from '@/components/ui'
 import { StoredImage } from '@/components/StoredImage'
 import { Score } from '@/components/Score'
 import { Crest } from '@/components/Crest'
+import { EditLinkSolid } from '@/components/EditLink'
 
 const statusLabels: Record<string, string> = {
   played: 'أُقيمت',
@@ -89,7 +90,10 @@ export function MatchDetail() {
   return (
     <div className="flex flex-col gap-5">
       {/* Scoreboard */}
-      <Card>
+      <Card className="relative">
+        <div className="absolute end-3 top-3">
+          <EditLinkSolid to={`/admin/matches/${m.id}/edit`} label="تعديل" />
+        </div>
         {m.cs?.competition && (
           <p className="mb-2 text-center text-xs text-zinc-500">
             {m.cs.competition.name_ar}

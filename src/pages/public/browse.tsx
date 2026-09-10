@@ -7,6 +7,7 @@ import { Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
 import { PublicList } from './pages'
 import { Score } from '@/components/Score'
 import { Crest } from '@/components/Crest'
+import { EditLinkSolid } from '@/components/EditLink'
 
 // Shared compact match-row list.
 function MatchRows({ matches }: { matches: any[] }) {
@@ -149,7 +150,10 @@ export function CoachDetail() {
   )
   return (
     <div className="flex flex-col gap-5">
-      <Card>
+      <Card className="relative">
+        <div className="absolute end-3 top-3">
+          <EditLinkSolid to={`/admin/coaches/${id}/edit`} />
+        </div>
         <h1 className="text-2xl font-extrabold text-zinc-800">{c.name_ar}</h1>
         {c.country && (
           <p className="mt-1 text-sm text-zinc-500">
@@ -217,7 +221,10 @@ export function StadiumDetail() {
   )
   return (
     <div className="flex flex-col gap-5">
-      <Card>
+      <Card className="relative">
+        <div className="absolute end-3 top-3">
+          <EditLinkSolid to={`/admin/stadiums/${id}/edit`} />
+        </div>
         <h1 className="text-2xl font-extrabold text-zinc-800">{s.name_ar}</h1>
         <div className="mt-1 flex flex-wrap gap-4 text-sm text-zinc-500">
           {s.city && <span>{s.city}</span>}
