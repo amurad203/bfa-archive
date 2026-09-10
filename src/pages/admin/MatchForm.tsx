@@ -203,6 +203,17 @@ export function MatchForm() {
 
   const userId = 'local' // draft key namespace; real user id used once auth loads
 
+  // Selected team names — used across score, goals, and lineup labels so the
+  // curator always sees the actual team names instead of "المضيف/الضيف".
+  const homeTeamName = useMemo(
+    () => teams.data?.find((t) => t.id === homeTeamId)?.name_ar ?? 'المضيف',
+    [teams.data, homeTeamId],
+  )
+  const awayTeamName = useMemo(
+    () => teams.data?.find((t) => t.id === awayTeamId)?.name_ar ?? 'الضيف',
+    [teams.data, awayTeamId],
+  )
+
   // ---- combobox option lists ----
   const teamOptions: ComboOption[] = useMemo(() => {
     const list = teams.data ?? []
@@ -868,27 +879,42 @@ export function MatchForm() {
               </Field>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <Field label="أهداف المضيف">
-                <Input
-                  type="number"
-                  min={0}
-                  dir="ltr"
-                  value={homeScore}
-                  onChange={(e) => setHomeScore(e.target.value)}
-                  disabled={status !== 'played'}
-                />
-              </Field>
-              <Field label="أهداف الضيف">
-                <Input
-                  type="number"
-                  min={0}
-                  dir="ltr"
-                  value={awayScore}
-                  onChange={(e) => setAwayScore(e.target.value)}
-                  disabled={status !== 'played'}
-                />
-              </Field>
+            {/* Scoreboard: team names + big score inputs in one row */}
+            {status === 'played' && (
+              <div className="rounded-xl border border-line bg-ground p-4">
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                  <div className="text-center">
+                    <p className="mb-2 text-xs font-medium text-ink-soft">
+                      {homeTeamName}
+                    </p>
+                    <input
+                      type="number"
+                      min={0}
+                      dir="ltr"
+                      value={homeScore}
+                      onChange={(e) => setHomeScore(e.target.value)}
+                      className="ltr-nums mx-auto h-16 w-24 rounded-xl border border-line bg-white text-center text-3xl font-extrabold text-brand-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    />
+                  </div>
+                  <div className="pt-6 text-xl font-bold text-ink-soft">×</div>
+                  <div className="text-center">
+                    <p className="mb-2 text-xs font-medium text-ink-soft">
+                      {awayTeamName}
+                    </p>
+                    <input
+                      type="number"
+                      min={0}
+                      dir="ltr"
+                      value={awayScore}
+                      onChange={(e) => setAwayScore(e.target.value)}
+                      className="ltr-nums mx-auto h-16 w-24 rounded-xl border border-line bg-white text-center text-3xl font-extrabold text-brand-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="الحالة" required>
                 <Select
                   value={status}
@@ -1025,7 +1051,7 @@ export function MatchForm() {
             </div>
             <div className="flex flex-col gap-4">
               <GoalColumn
-                title="أهداف المضيف"
+                title={`أهداف ${homeTeamName}`}
                 slots={homeGoals}
                 playerOptions={playerOptions}
                 onChange={setGoals}
@@ -1038,7 +1064,7 @@ export function MatchForm() {
                 }
               />
               <GoalColumn
-                title="أهداف الضيف"
+                title={`أهداف ${awayTeamName}`}
                 slots={awayGoals}
                 playerOptions={playerOptions}
                 onChange={setGoals}
@@ -1061,7 +1087,7 @@ export function MatchForm() {
             </h2>
             <div className="flex flex-col gap-6">
               <LineupSide
-                title="تشكيلة المضيف"
+                title={`تشكيلة ${homeTeamName}`}
                 rows={lineup.home}
                 playerOptions={playerOptions}
                 onChange={(rows) => setLineup((p) => ({ ...p, home: rows }))}
@@ -1074,7 +1100,7 @@ export function MatchForm() {
                 }
               />
               <LineupSide
-                title="تشكيلة الضيف"
+                title={`تشكيلة ${awayTeamName}`}
                 rows={lineup.away}
                 playerOptions={playerOptions}
                 onChange={(rows) => setLineup((p) => ({ ...p, away: rows }))}
@@ -1371,135 +1397,270 @@ function LineupSide({
       return { id: r.playerId as string, label: p?.label ?? '—' }
     })
 
+  const filled = starters.filter((r) => r.playerId).length
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between">
-        <p className="text-sm font-medium text-zinc-500">{title}</p>
+    <div className="rounded-xl border border-line bg-white">
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-line px-4 py-3">
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-bold text-ink">{title}</h3>
+          {starters.length > 0 && (
+            <span className="ltr-nums rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">
+              {filled}/11
+            </span>
+          )}
+        </div>
         {starters.length === 0 && (
           <Button variant="secondary" onClick={generateStarters}>
-            توليد 11 أساسي
+            + توليد 11 أساسي
           </Button>
         )}
       </div>
 
-      <div className="flex flex-col gap-2">
-        {starters.map((r, i) => (
-          <div key={r.key} className="rounded-lg border border-zinc-200 p-2">
-            <div className="grid grid-cols-[40px_1fr_70px] gap-2">
-              <div className="flex items-center justify-center rounded bg-zinc-100 text-xs text-zinc-500">
-                {i + 1}
-              </div>
-              <Combobox
-                options={playerOptions}
-                value={r.playerId}
-                onChange={(v) => patch(r.key, { playerId: v })}
-                placeholder="اللاعب…"
-                addNewLabel="إضافة لاعب"
-                onAddNew={(term) => onAddPlayer(r.key, term)}
-              />
-              <Input
-                dir="ltr"
-                placeholder="رقم"
-                value={r.shirt}
-                onChange={(e) => patch(r.key, { shirt: e.target.value })}
-              />
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-              <PositionSelect
-                value={r.position}
-                onChange={(v) => patch(r.key, { position: v })}
-              />
-              <Input
-                className="!min-h-9 max-w-24"
-                dir="ltr"
-                placeholder="ص صفراء"
-                value={r.yellow}
-                onChange={(e) => patch(r.key, { yellow: e.target.value })}
-              />
-              <Input
-                className="!min-h-9 max-w-24"
-                dir="ltr"
-                placeholder="ص حمراء"
-                value={r.red}
-                onChange={(e) => patch(r.key, { red: e.target.value })}
-              />
-              <button
-                type="button"
-                onClick={() => remove(r.key)}
-                className="text-zinc-400 hover:text-red-600"
-              >
-                حذف
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {subs.length > 0 && (
-        <p className="mt-3 mb-1 text-xs font-medium text-zinc-400">البدلاء</p>
-      )}
-      <div className="flex flex-col gap-2">
-        {subs.map((r) => (
-          <div
-            key={r.key}
-            className="rounded-lg border border-dashed border-zinc-300 p-2"
-          >
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Combobox
-                options={playerOptions}
-                value={r.playerId}
-                onChange={(v) => patch(r.key, { playerId: v })}
-                placeholder="اللاعب البديل…"
-                addNewLabel="إضافة لاعب"
-                onAddNew={(term) => onAddPlayer(r.key, term)}
-              />
-              <Combobox
-                options={starterOptions}
-                value={r.subForId}
-                onChange={(v) => patch(r.key, { subForId: v })}
-                placeholder="بديلًا لـ…"
-              />
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-              <PositionSelect
-                value={r.position}
-                onChange={(v) => patch(r.key, { position: v })}
-              />
-              <Input
-                className="!min-h-9 max-w-24"
-                dir="ltr"
-                placeholder="دخل د."
-                value={r.minuteIn}
-                onChange={(e) => patch(r.key, { minuteIn: e.target.value })}
-              />
-              <label className="flex items-center gap-1">
-                <input
-                  type="checkbox"
-                  checked={r.minuteUnknown}
-                  onChange={(e) =>
-                    patch(r.key, { minuteUnknown: e.target.checked })
-                  }
-                />
-                دقيقة غير معروفة
-              </label>
-              <button
-                type="button"
-                onClick={() => remove(r.key)}
-                className="text-zinc-400 hover:text-red-600"
-              >
-                حذف
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
+      {/* Starters */}
       {starters.length > 0 && (
-        <Button variant="ghost" onClick={addSub} className="mt-2">
-          + إضافة بديل
-        </Button>
+        <div className="p-2">
+          {starters.map((r, i) => (
+            <StarterRow
+              key={r.key}
+              index={i + 1}
+              row={r}
+              playerOptions={playerOptions}
+              onPatch={(u) => patch(r.key, u)}
+              onRemove={() => remove(r.key)}
+              onAddPlayer={(term) => onAddPlayer(r.key, term)}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Subs */}
+      {(subs.length > 0 || starters.length > 0) && (
+        <div className="border-t border-line bg-ground/50 p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-xs font-bold uppercase tracking-wide text-ink-soft">
+              البدلاء
+            </p>
+            {starters.length > 0 && (
+              <Button variant="ghost" onClick={addSub}>
+                + إضافة بديل
+              </Button>
+            )}
+          </div>
+          {subs.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              {subs.map((r) => (
+                <SubRow
+                  key={r.key}
+                  row={r}
+                  playerOptions={playerOptions}
+                  starterOptions={starterOptions}
+                  onPatch={(u) => patch(r.key, u)}
+                  onRemove={() => remove(r.key)}
+                  onAddPlayer={(term) => onAddPlayer(r.key, term)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-ink-soft">لا بدلاء مضافون بعد.</p>
+          )}
+        </div>
       )}
     </div>
+  )
+}
+
+function StarterRow({
+  index,
+  row,
+  playerOptions,
+  onPatch,
+  onRemove,
+  onAddPlayer,
+}: {
+  index: number
+  row: LineupPlayer
+  playerOptions: ComboOption[]
+  onPatch: (u: Partial<LineupPlayer>) => void
+  onRemove: () => void
+  onAddPlayer: (term: string) => void
+}) {
+  return (
+    <div className="group flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-ground">
+      {/* Order number */}
+      <span className="ltr-nums flex size-7 shrink-0 items-center justify-center rounded-md bg-ground text-xs font-bold text-ink-soft">
+        {index}
+      </span>
+      {/* Shirt */}
+      <input
+        dir="ltr"
+        placeholder="#"
+        value={row.shirt}
+        onChange={(e) => onPatch({ shirt: e.target.value })}
+        className="ltr-nums h-9 w-12 shrink-0 rounded-md border border-line bg-white text-center text-sm font-semibold outline-none focus:border-brand-500"
+      />
+      {/* Player picker */}
+      <div className="min-w-0 flex-1">
+        <Combobox
+          options={playerOptions}
+          value={row.playerId}
+          onChange={(v) => onPatch({ playerId: v })}
+          placeholder="اختر اللاعب…"
+          addNewLabel="إضافة لاعب"
+          onAddNew={onAddPlayer}
+        />
+      </div>
+      {/* Position (compact) */}
+      <div className="shrink-0">
+        <PositionSelect
+          value={row.position}
+          onChange={(v) => onPatch({ position: v })}
+        />
+      </div>
+      {/* Card icons */}
+      <CardChip
+        color="yellow"
+        value={row.yellow}
+        onChange={(v) => onPatch({ yellow: v })}
+      />
+      <CardChip
+        color="red"
+        value={row.red}
+        onChange={(v) => onPatch({ red: v })}
+      />
+      {/* Remove */}
+      <button
+        type="button"
+        onClick={onRemove}
+        className="shrink-0 rounded-md p-1.5 text-ink-soft opacity-0 hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
+        aria-label="حذف"
+      >
+        ✕
+      </button>
+    </div>
+  )
+}
+
+function SubRow({
+  row,
+  playerOptions,
+  starterOptions,
+  onPatch,
+  onRemove,
+  onAddPlayer,
+}: {
+  row: LineupPlayer
+  playerOptions: ComboOption[]
+  starterOptions: ComboOption[]
+  onPatch: (u: Partial<LineupPlayer>) => void
+  onRemove: () => void
+  onAddPlayer: (term: string) => void
+}) {
+  return (
+    <div className="group rounded-lg border border-dashed border-line bg-white p-2">
+      <div className="flex items-center gap-2">
+        {/* Minute + arrow */}
+        <div className="flex shrink-0 items-center gap-1">
+          <input
+            dir="ltr"
+            placeholder="د"
+            disabled={row.minuteUnknown}
+            value={row.minuteIn}
+            onChange={(e) => onPatch({ minuteIn: e.target.value })}
+            className="ltr-nums h-9 w-12 rounded-md border border-line bg-white text-center text-xs font-semibold outline-none focus:border-brand-500 disabled:opacity-40"
+          />
+          <span className="text-brand-500" aria-hidden>
+            ↑
+          </span>
+        </div>
+        {/* Player */}
+        <div className="min-w-0 flex-1">
+          <Combobox
+            options={playerOptions}
+            value={row.playerId}
+            onChange={(v) => onPatch({ playerId: v })}
+            placeholder="اللاعب البديل…"
+            addNewLabel="إضافة لاعب"
+            onAddNew={onAddPlayer}
+          />
+        </div>
+        {/* Sub-for */}
+        <div className="min-w-0 flex-1">
+          <Combobox
+            options={starterOptions}
+            value={row.subForId}
+            onChange={(v) => onPatch({ subForId: v })}
+            placeholder="بديلًا لـ…"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="shrink-0 rounded-md p-1.5 text-ink-soft opacity-0 hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
+          aria-label="حذف"
+        >
+          ✕
+        </button>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-3 px-1 text-[11px] text-ink-soft">
+        <div className="flex items-center gap-1">
+          <PositionSelect
+            value={row.position}
+            onChange={(v) => onPatch({ position: v })}
+          />
+        </div>
+        <label className="flex items-center gap-1">
+          <input
+            type="checkbox"
+            checked={row.minuteUnknown}
+            onChange={(e) => onPatch({ minuteUnknown: e.target.checked })}
+          />
+          دقيقة غير معروفة
+        </label>
+      </div>
+    </div>
+  )
+}
+
+/** Compact yellow/red card chip: click to enable, then set minute. */
+function CardChip({
+  color,
+  value,
+  onChange,
+}: {
+  color: 'yellow' | 'red'
+  value: string
+  onChange: (v: string) => void
+}) {
+  const active = value !== ''
+  const cls =
+    color === 'yellow'
+      ? active
+        ? 'bg-amber-400 text-white'
+        : 'bg-ground text-ink-soft hover:bg-amber-100'
+      : active
+        ? 'bg-red-500 text-white'
+        : 'bg-ground text-ink-soft hover:bg-red-100'
+  if (active) {
+    return (
+      <input
+        dir="ltr"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={(e) => e.target.value === '' && onChange('')}
+        title={color === 'yellow' ? 'بطاقة صفراء' : 'بطاقة حمراء'}
+        className={`ltr-nums h-7 w-10 shrink-0 rounded-md text-center text-xs font-bold outline-none ${cls}`}
+      />
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onChange('0')}
+      title={color === 'yellow' ? 'إضافة بطاقة صفراء' : 'إضافة بطاقة حمراء'}
+      className={`h-7 w-5 shrink-0 rounded-sm text-[10px] ${cls}`}
+      aria-label={color === 'yellow' ? 'بطاقة صفراء' : 'بطاقة حمراء'}
+    />
   )
 }
 
