@@ -159,30 +159,22 @@ export function MatchDetail() {
         />
       )}
 
-      {/* Goals */}
+      {/* Goals — one column per team so the space is used */}
       {data.goals.length > 0 && (
         <Card>
-          <h2 className="mb-2 font-bold text-zinc-700">الأهداف</h2>
-          <ul className="flex flex-col gap-1 text-sm">
-            {data.goals.map((g: any) => (
-              <li key={g.id} className="flex items-center gap-2">
-                <span className="ltr-nums w-10 text-zinc-400">
-                  {g.minute != null ? `'${g.minute}` : '—'}
-                </span>
-                <span className="text-zinc-800">
-                  {g.scorer?.name_ar ?? 'غير معروف'}
-                  {g.is_own_goal && (
-                    <span className="ms-1 text-xs text-red-500">
-                      (هدف عكسي)
-                    </span>
-                  )}
-                </span>
-                <span className="text-xs text-zinc-400">
-                  {g.team_id === homeId ? m.home?.name_ar : m.away?.name_ar}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <h2 className="mb-3 font-bold text-zinc-700">الأهداف</h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <GoalColumn
+              team={m.home?.name_ar}
+              goals={data.goals.filter((g: any) => g.team_id === homeId)}
+              side="home"
+            />
+            <GoalColumn
+              team={m.away?.name_ar}
+              goals={data.goals.filter((g: any) => g.team_id !== homeId)}
+              side="away"
+            />
+          </div>
         </Card>
       )}
 
@@ -243,6 +235,45 @@ export function MatchDetail() {
           <h2 className="mb-2 font-bold text-zinc-700">ملاحظات</h2>
           <p className="text-sm text-zinc-600">{m.notes}</p>
         </Card>
+      )}
+    </div>
+  )
+}
+
+function GoalColumn({
+  team,
+  goals,
+  side,
+}: {
+  team?: string
+  goals: any[]
+  side: 'home' | 'away'
+}) {
+  return (
+    <div
+      className={`rounded-xl border border-line bg-ground/40 p-3 ${
+        side === 'home' ? 'text-start' : 'text-end'
+      }`}
+    >
+      <p className="mb-2 text-xs font-bold text-brand-700">{team ?? '—'}</p>
+      {goals.length === 0 ? (
+        <p className="text-xs text-ink-soft">لا أهداف.</p>
+      ) : (
+        <ul className="flex flex-col gap-1 text-sm">
+          {goals.map((g) => (
+            <li key={g.id} className="flex items-center gap-2">
+              <span className="ltr-nums shrink-0 rounded-md bg-white px-1.5 py-0.5 text-xs font-bold text-brand-700">
+                {g.minute != null ? `${g.minute}'` : '—'}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-ink">
+                {g.scorer?.name_ar ?? 'غير معروف'}
+                {g.is_own_goal && (
+                  <span className="ms-1 text-[10px] text-red-500">(عكسي)</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )

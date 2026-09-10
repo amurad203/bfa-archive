@@ -11,8 +11,12 @@ export function bahrainiFirst<T>(
   nameOf: (r: T) => string,
 ): T[] {
   return [...rows].sort((a, b) => {
-    const aBh = countryOf(a) === 'BH' ? 0 : 1
-    const bBh = countryOf(b) === 'BH' ? 0 : 1
+    // Null / missing country is treated as Bahraini — safer default for a
+    // Bahrain-first archive (over-include rather than mislabel).
+    const ac = countryOf(a)
+    const bc = countryOf(b)
+    const aBh = !ac || ac === 'BH' ? 0 : 1
+    const bBh = !bc || bc === 'BH' ? 0 : 1
     if (aBh !== bBh) return aBh - bBh
     return normalizeAr(nameOf(a)).localeCompare(normalizeAr(nameOf(b)), 'ar')
   })

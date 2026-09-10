@@ -46,13 +46,25 @@ export function PublicList({
       }>
     },
   })
+  type Row = {
+    id: string
+    name_ar: string
+    name_en: string | null
+    [k: string]: unknown
+  }
+  // Null country is treated as Bahraini — matches the ordering helper.
+  const isBhRow = (r: Row) => {
+    if (!countryField) return true
+    const c = r[countryField] as string | null | undefined
+    return !c || c === 'BH'
+  }
   const nq = normalizeAr(q)
   let items = (data ?? []).filter((r) => {
     if (nq && !normalizeAr(r.name_ar).includes(nq)) return false
     if (countryField && nat) {
-      const isBh = r[countryField] === 'BH'
-      if (nat === 'bh' && !isBh) return false
-      if (nat === 'foreign' && isBh) return false
+      const bh = isBhRow(r)
+      if (nat === 'bh' && !bh) return false
+      if (nat === 'foreign' && bh) return false
     }
     return true
   })
@@ -63,17 +75,13 @@ export function PublicList({
       (r) => r.name_ar,
     )
   }
-  const bhItems = countryField
-    ? items.filter((r) => r[countryField] === 'BH')
-    : items
-  const foreignItems = countryField
-    ? items.filter((r) => r[countryField] !== 'BH')
-    : []
+  const bhItems = countryField ? items.filter(isBhRow) : items
+  const foreignItems = countryField ? items.filter((r) => !isBhRow(r)) : []
 
   const grid = (list: typeof items) => (
     <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {list.map((r) => {
-        const foreign = countryField && r[countryField] !== 'BH'
+        const foreign = countryField && !isBhRow(r)
         return (
           <li key={r.id}>
             <Link
@@ -686,7 +694,8 @@ export function PlayerDetail() {
   if (isLoading) return <Spinner />
   const p = data?.p
   if (!p) return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
-  const foreign = p.nationality_country_code !== 'BH'
+  const foreign =
+    !!p.nationality_country_code && p.nationality_country_code !== 'BH'
   const age = ageFromDob(p.date_of_birth)
   const t = data!.totals
   return (
