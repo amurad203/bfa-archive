@@ -180,79 +180,81 @@ export function LiveSearch() {
   return (
     <div
       ref={rootRef}
-      className="relative flex flex-1 justify-center"
+      className="flex flex-1 justify-center"
       onFocus={() => setOpen(true)}
     >
-      <input
-        value={term}
-        onChange={(e) => {
-          setTerm(e.target.value)
-          setActive(0)
-          setOpen(true)
-        }}
-        onKeyDown={onKey}
-        placeholder="ابحث عن لاعب، نادٍ، مباراة…"
-        className="h-9 w-full max-w-md rounded-full border border-white/15 bg-white/10 px-4 text-sm text-white placeholder:text-white/50 focus:border-white/40 focus:bg-white/15 focus:outline-none"
-      />
+      <div className="relative w-full max-w-md">
+        <input
+          value={term}
+          onChange={(e) => {
+            setTerm(e.target.value)
+            setActive(0)
+            setOpen(true)
+          }}
+          onKeyDown={onKey}
+          placeholder="ابحث عن لاعب، نادٍ، مباراة…"
+          className="h-9 w-full rounded-full border border-white/15 bg-white/10 px-4 text-sm text-white placeholder:text-white/50 focus:border-white/40 focus:bg-white/15 focus:outline-none"
+        />
 
-      {showPanel && (
-        <div className="absolute end-1/2 top-11 z-50 w-full max-w-md translate-x-1/2 overflow-hidden rounded-xl border border-line bg-white text-ink shadow-xl">
-          {isFetching && flat.length === 0 && (
-            <div className="p-4 text-center text-xs text-ink-soft">
-              جارٍ البحث…
-            </div>
-          )}
-          {!isFetching && flat.length === 0 && (
-            <div className="p-4 text-center text-xs text-ink-soft">
-              لا نتائج لـ «{debounced}»
-            </div>
-          )}
-          {flat.length > 0 && (
-            <ul className="max-h-[70vh] overflow-y-auto">
-              {grouped.map(([group, hits]) => (
-                <li key={group}>
-                  <div className="sticky top-0 border-b border-line bg-ground px-3 py-1 text-[10px] font-bold uppercase text-ink-soft">
-                    {group}
-                  </div>
-                  {hits.map((h) => {
-                    const idx = flat.indexOf(h)
-                    return (
-                      <button
-                        key={h.id}
-                        type="button"
-                        onMouseEnter={() => setActive(idx)}
-                        onClick={() => pick(h)}
-                        className={`flex w-full items-center gap-2 px-3 py-2 text-start text-sm ${
-                          idx === active ? 'bg-brand-50' : 'hover:bg-ground'
-                        }`}
-                      >
-                        <Crest value={h.photo} name={h.label} size={22} />
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate text-ink">{h.label}</span>
-                          {h.sub && (
-                            <span className="truncate text-xs text-ink-soft">
-                              {h.sub}
-                            </span>
-                          )}
-                        </span>
-                      </button>
-                    )
-                  })}
+        {showPanel && (
+          <div className="absolute inset-x-0 top-11 z-50 overflow-hidden rounded-xl border border-line bg-white text-ink shadow-xl">
+            {isFetching && flat.length === 0 && (
+              <div className="p-4 text-center text-xs text-ink-soft">
+                جارٍ البحث…
+              </div>
+            )}
+            {!isFetching && flat.length === 0 && (
+              <div className="p-4 text-center text-xs text-ink-soft">
+                لا نتائج لـ «{debounced}»
+              </div>
+            )}
+            {flat.length > 0 && (
+              <ul className="max-h-[70vh] overflow-y-auto">
+                {grouped.map(([group, hits]) => (
+                  <li key={group}>
+                    <div className="sticky top-0 border-b border-line bg-ground px-3 py-1 text-[10px] font-bold uppercase text-ink-soft">
+                      {group}
+                    </div>
+                    {hits.map((h) => {
+                      const idx = flat.indexOf(h)
+                      return (
+                        <button
+                          key={h.id}
+                          type="button"
+                          onMouseEnter={() => setActive(idx)}
+                          onClick={() => pick(h)}
+                          className={`flex w-full items-center gap-2 px-3 py-2 text-start text-sm ${
+                            idx === active ? 'bg-brand-50' : 'hover:bg-ground'
+                          }`}
+                        >
+                          <Crest value={h.photo} name={h.label} size={22} />
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate text-ink">{h.label}</span>
+                            {h.sub && (
+                              <span className="truncate text-xs text-ink-soft">
+                                {h.sub}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </li>
+                ))}
+                <li className="border-t border-line">
+                  <button
+                    type="button"
+                    onClick={submit}
+                    className="w-full px-3 py-2 text-start text-xs font-medium text-brand-700 hover:bg-brand-50"
+                  >
+                    عرض كل النتائج لـ «{term.trim()}» ←
+                  </button>
                 </li>
-              ))}
-              <li className="border-t border-line">
-                <button
-                  type="button"
-                  onClick={submit}
-                  className="w-full px-3 py-2 text-start text-xs font-medium text-brand-700 hover:bg-brand-50"
-                >
-                  عرض كل النتائج لـ «{term.trim()}» ←
-                </button>
-              </li>
-            </ul>
-          )}
-        </div>
-      )}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
