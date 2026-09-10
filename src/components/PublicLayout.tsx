@@ -44,9 +44,11 @@ export function PublicLayout() {
       <header className="sticky top-0 z-40 bg-brand-900 text-white">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
           <Link to="/" className="flex shrink-0 items-center gap-2">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-white/15 text-base">
-              ⚽
-            </span>
+            <img
+              src="/logo.png"
+              alt="أرشيف الكرة البحرينية"
+              className="size-9 object-contain"
+            />
             <span className="hidden text-sm font-extrabold sm:block">
               أرشيف الكرة البحرينية
             </span>
