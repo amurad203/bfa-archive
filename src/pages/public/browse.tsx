@@ -438,11 +438,13 @@ export function CompetitionSeasonDetail() {
             <h2 className="text-sm font-bold text-ink">جدول الترتيب</h2>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="mx-auto w-full max-w-2xl text-sm">
               <thead>
                 <tr className="text-[11px] uppercase text-ink-soft">
                   <th className="w-10 px-2 py-2 text-center font-medium">#</th>
-                  <th className="px-3 py-2 text-start font-medium">الفريق</th>
+                  <th className="w-64 px-3 py-2 text-start font-medium">
+                    الفريق
+                  </th>
                   <th className="w-12 px-1 py-2 text-center font-medium">
                     لعب
                   </th>

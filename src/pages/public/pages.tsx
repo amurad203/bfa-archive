@@ -428,11 +428,15 @@ function PlayerOverviewTab({ id }: { id: string }) {
             </h2>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="mx-auto w-full max-w-3xl text-sm">
               <thead>
                 <tr className="text-[11px] uppercase text-ink-soft">
-                  <th className="px-3 py-2 text-start font-medium">الموسم</th>
-                  <th className="px-3 py-2 text-start font-medium">الفريق</th>
+                  <th className="w-24 px-3 py-2 text-start font-medium">
+                    الموسم
+                  </th>
+                  <th className="w-56 px-3 py-2 text-start font-medium">
+                    الفريق
+                  </th>
                   <th className="w-16 px-2 py-2 text-center font-medium">
                     مباريات
                   </th>
