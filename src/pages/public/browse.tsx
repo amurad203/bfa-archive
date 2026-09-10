@@ -416,35 +416,60 @@ export function CompetitionSeasonDetail() {
       </div>
 
       {isLeague && table.length > 0 && (
-        <Card>
-          <h2 className="mb-3 font-bold text-zinc-700">جدول الترتيب</h2>
+        <Card className="!p-0">
+          <div className="border-b border-line px-4 py-3">
+            <h2 className="text-sm font-bold text-ink">جدول الترتيب</h2>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-xs text-zinc-400">
-                  <th className="p-1 text-start">#</th>
-                  <th className="p-1 text-start">الفريق</th>
-                  <th className="ltr-nums p-1">لعب</th>
-                  <th className="ltr-nums p-1">ف</th>
-                  <th className="ltr-nums p-1">ت</th>
-                  <th className="ltr-nums p-1">خ</th>
-                  <th className="ltr-nums p-1">له</th>
-                  <th className="ltr-nums p-1">عليه</th>
-                  <th className="ltr-nums p-1 font-bold">نقاط</th>
+                <tr className="text-[11px] uppercase text-ink-soft">
+                  <th className="w-10 px-2 py-2 text-center font-medium">#</th>
+                  <th className="px-3 py-2 text-start font-medium">الفريق</th>
+                  <th className="w-12 px-1 py-2 text-center font-medium">
+                    لعب
+                  </th>
+                  <th className="w-12 px-1 py-2 text-center font-medium">ف</th>
+                  <th className="w-12 px-1 py-2 text-center font-medium">ت</th>
+                  <th className="w-12 px-1 py-2 text-center font-medium">خ</th>
+                  <th className="w-12 px-1 py-2 text-center font-medium">له</th>
+                  <th className="w-12 px-1 py-2 text-center font-medium">
+                    عليه
+                  </th>
+                  <th className="w-14 px-2 py-2 text-center font-bold text-brand-700">
+                    نقاط
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {table.map((r, i) => (
-                  <tr key={r.teamId} className="border-t border-zinc-100">
-                    <td className="ltr-nums p-1 text-zinc-400">{i + 1}</td>
-                    <td className="p-1 text-zinc-800">{r.name}</td>
-                    <td className="ltr-nums p-1 text-center">{r.p}</td>
-                    <td className="ltr-nums p-1 text-center">{r.w}</td>
-                    <td className="ltr-nums p-1 text-center">{r.d}</td>
-                    <td className="ltr-nums p-1 text-center">{r.l}</td>
-                    <td className="ltr-nums p-1 text-center">{r.gf}</td>
-                    <td className="ltr-nums p-1 text-center">{r.ga}</td>
-                    <td className="ltr-nums p-1 text-center font-bold text-brand-700">
+                  <tr
+                    key={r.teamId}
+                    className="border-t border-line hover:bg-ground"
+                  >
+                    <td className="w-10 px-2 py-2 text-center text-ink-soft tabular-nums">
+                      {i + 1}
+                    </td>
+                    <td className="px-3 py-2 font-medium text-ink">{r.name}</td>
+                    <td className="w-12 px-1 py-2 text-center tabular-nums">
+                      {r.p}
+                    </td>
+                    <td className="w-12 px-1 py-2 text-center tabular-nums">
+                      {r.w}
+                    </td>
+                    <td className="w-12 px-1 py-2 text-center tabular-nums">
+                      {r.d}
+                    </td>
+                    <td className="w-12 px-1 py-2 text-center tabular-nums">
+                      {r.l}
+                    </td>
+                    <td className="w-12 px-1 py-2 text-center tabular-nums">
+                      {r.gf}
+                    </td>
+                    <td className="w-12 px-1 py-2 text-center tabular-nums">
+                      {r.ga}
+                    </td>
+                    <td className="w-14 px-2 py-2 text-center font-bold tabular-nums text-brand-600">
                       {r.pts}
                     </td>
                   </tr>
