@@ -204,31 +204,24 @@ export function SearchPage() {
 
 function ResultGroup({ group }: { group: Group }) {
   return (
-    <Card className="!p-0 overflow-hidden">
-      <div className="flex items-center justify-between border-b border-line bg-ground/50 px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="text-base">{group.emoji}</span>
-          <h2 className="text-sm font-bold text-ink">{group.title}</h2>
-        </div>
+    <section>
+      {/* Section header */}
+      <div className="mb-2 flex items-center gap-2">
+        <span className="text-base">{group.emoji}</span>
+        <h2 className="text-sm font-bold text-ink">{group.title}</h2>
         <span className="ltr-nums rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">
           {group.hits.length}
         </span>
+        <span className="h-px flex-1 bg-line" />
       </div>
-      <ul className="grid grid-cols-1 sm:grid-cols-2">
-        {group.hits.map((h, i) => (
-          <li
-            key={h.id}
-            className={[
-              'border-b border-line',
-              // Add a vertical divider between the two columns on sm+.
-              // Since we're RTL, "border-s" draws on the RIGHT column's left edge.
-              i % 2 === 0 ? 'sm:border-s sm:border-line' : '',
-            ].join(' ')}
-          >
+      {/* Auto-fit grid: tiles fill the width without leaving awkward gaps */}
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {group.hits.map((h) => (
+          <li key={h.id}>
             {h.to === '#' ? (
-              <span className="flex min-h-14 items-center gap-3 px-4 py-2 opacity-60">
-                <Crest value={h.photo} name={h.label} size={32} />
-                <span className="flex min-w-0 flex-col">
+              <span className="flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 opacity-60">
+                <Crest value={h.photo} name={h.label} size={28} />
+                <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm text-ink">{h.label}</span>
                   {h.sub && (
                     <span className="truncate text-xs text-ink-soft">
@@ -240,9 +233,9 @@ function ResultGroup({ group }: { group: Group }) {
             ) : (
               <Link
                 to={h.to}
-                className="group flex min-h-14 items-center gap-3 px-4 py-2 transition-colors hover:bg-ground"
+                className="group flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 transition-colors hover:border-brand-500 hover:bg-brand-50/40"
               >
-                <Crest value={h.photo} name={h.label} size={32} />
+                <Crest value={h.photo} name={h.label} size={28} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-medium text-ink group-hover:text-brand-700">
                     {h.label}
@@ -253,7 +246,7 @@ function ResultGroup({ group }: { group: Group }) {
                     </span>
                   )}
                 </span>
-                <span className="text-ink-soft group-hover:text-brand-500">
+                <span className="shrink-0 text-ink-soft group-hover:text-brand-500">
                   ←
                 </span>
               </Link>
@@ -261,6 +254,6 @@ function ResultGroup({ group }: { group: Group }) {
           </li>
         ))}
       </ul>
-    </Card>
+    </section>
   )
 }
