@@ -167,9 +167,10 @@ export function LiveSearch() {
       e.preventDefault()
       setActive((a) => Math.max(a - 1, 0))
     } else if (e.key === 'Enter') {
+      // Always go to the full "show all" results page — clicking a specific
+      // row is still the way to jump straight to one entity.
       e.preventDefault()
-      if (open && flat[active]) pick(flat[active])
-      else submit()
+      submit()
     } else if (e.key === 'Escape') {
       setOpen(false)
     }
