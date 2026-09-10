@@ -28,13 +28,12 @@ const schema = z
       .enum(['senior', 'olympic', 'u23', 'u20', 'u17', 'u15', 'other'])
       .optional(),
     country_code: z.string().min(2),
-    founded_year: z.coerce
-      .number()
-      .int()
-      .gte(1900)
-      .lte(2100)
-      .optional()
-      .or(z.nan()),
+    founded_year: z
+      .preprocess(
+        (v) => (v === '' || v == null ? undefined : Number(v)),
+        z.number().int().gte(1900).lte(2100).optional(),
+      )
+      .optional(),
     home_stadium_id: z.string().uuid().optional().or(z.literal('')),
     notes: z.string().trim().optional(),
   })
@@ -135,11 +134,7 @@ export function TeamForm() {
         age_category:
           parsed.team_type === 'national_team' ? parsed.age_category : null,
         country_code: parsed.country_code,
-        founded_year:
-          typeof parsed.founded_year === 'number' &&
-          !Number.isNaN(parsed.founded_year)
-            ? parsed.founded_year
-            : null,
+        founded_year: parsed.founded_year ?? null,
         home_stadium_id: parsed.home_stadium_id || null,
         logo_url: logo,
         notes: parsed.notes || null,

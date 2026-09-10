@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { Score } from '@/components/Score'
+import { Crest } from '@/components/Crest'
 
 interface Section {
   emoji: string
@@ -60,7 +61,7 @@ export function Home() {
         supabase
           .from('matches')
           .select(
-            'id, match_date, status, home_score, away_score, home:home_team_id(name_ar), away:away_team_id(name_ar), cs:competition_season_id(competition:competition_id(name_ar))',
+            'id, match_date, status, home_score, away_score, home:home_team_id(name_ar, logo_url), away:away_team_id(name_ar, logo_url), cs:competition_season_id(competition:competition_id(name_ar))',
           )
           .order('match_date', { ascending: false })
           .limit(6),
@@ -129,8 +130,13 @@ export function Home() {
                   <span className="ltr-nums">{m.match_date}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="truncate font-medium text-ink">
-                    {m.home?.name_ar ?? '—'}
+                  <span className="flex min-w-0 items-center gap-2 font-medium text-ink">
+                    <Crest
+                      value={m.home?.logo_url}
+                      name={m.home?.name_ar}
+                      size={22}
+                    />
+                    <span className="truncate">{m.home?.name_ar ?? '—'}</span>
                   </span>
                   {m.status === 'played' ? (
                     <Score
@@ -143,8 +149,13 @@ export function Home() {
                       ضد
                     </span>
                   )}
-                  <span className="truncate text-end font-medium text-ink">
-                    {m.away?.name_ar ?? '—'}
+                  <span className="flex min-w-0 items-center justify-end gap-2 font-medium text-ink">
+                    <span className="truncate">{m.away?.name_ar ?? '—'}</span>
+                    <Crest
+                      value={m.away?.logo_url}
+                      name={m.away?.name_ar}
+                      size={22}
+                    />
                   </span>
                 </div>
               </Link>

@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { Card, Spinner } from '@/components/ui'
 import { StoredImage } from '@/components/StoredImage'
 import { Score } from '@/components/Score'
+import { Crest } from '@/components/Crest'
 
 const statusLabels: Record<string, string> = {
   played: 'أُقيمت',
@@ -26,7 +27,7 @@ export function MatchDetail() {
           `id, match_date, kickoff_time, stage, status, home_score, away_score,
            home_pens, away_pens, is_neutral_venue, notes, photo_url,
            verification_status,
-           home:home_team_id(id, name_ar), away:away_team_id(id, name_ar),
+           home:home_team_id(id, name_ar, logo_url), away:away_team_id(id, name_ar, logo_url),
            stadium:stadium_id(id, name_ar),
            cs:competition_season_id(season:season_id(label), competition:competition_id(name_ar))`,
         )
@@ -97,7 +98,11 @@ export function MatchDetail() {
           </p>
         )}
         <div className="flex items-center justify-around gap-4">
-          <TeamName id={m.home?.id} name={m.home?.name_ar} />
+          <TeamName
+            id={m.home?.id}
+            name={m.home?.name_ar}
+            logo={m.home?.logo_url}
+          />
           <div className="text-center">
             {played ? (
               <Score
@@ -116,7 +121,11 @@ export function MatchDetail() {
               </p>
             )}
           </div>
-          <TeamName id={m.away?.id} name={m.away?.name_ar} />
+          <TeamName
+            id={m.away?.id}
+            name={m.away?.name_ar}
+            logo={m.away?.logo_url}
+          />
         </div>
         <p className="mt-3 text-center text-xs text-zinc-400">
           <span className="ltr-nums">{m.match_date}</span>
@@ -279,14 +288,23 @@ function GoalColumn({
   )
 }
 
-function TeamName({ id, name }: { id?: string; name?: string }) {
+function TeamName({
+  id,
+  name,
+  logo,
+}: {
+  id?: string
+  name?: string
+  logo?: string | null
+}) {
   if (!name) return <span className="flex-1 text-center text-zinc-400">—</span>
   return (
     <Link
       to={id ? `/clubs/${id}` : '#'}
-      className="flex-1 text-center text-lg font-bold text-zinc-800 hover:text-brand-700"
+      className="flex flex-1 flex-col items-center gap-2 text-center text-lg font-bold text-zinc-800 hover:text-brand-700"
     >
-      {name}
+      <Crest value={logo} name={name} size={56} />
+      <span>{name}</span>
     </Link>
   )
 }

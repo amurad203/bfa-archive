@@ -34,7 +34,7 @@ export function Dashboard() {
           supabase
             .from('matches')
             .select(
-              'id, match_date, home_score, away_score, status, updated_at, home:home_team_id(name_ar), away:away_team_id(name_ar)',
+              'id, match_date, home_score, away_score, status, updated_at, home:home_team_id(name_ar, logo_url), away:away_team_id(name_ar, logo_url)',
             )
             .order('updated_at', { ascending: false })
             .limit(6),

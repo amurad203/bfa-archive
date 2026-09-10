@@ -28,7 +28,7 @@ export function ReviewQueue() {
         supabase
           .from('matches')
           .select(
-            'id, match_date, status, home_score, away_score, verification_status, home:home_team_id(name_ar), away:away_team_id(name_ar)',
+            'id, match_date, status, home_score, away_score, verification_status, home:home_team_id(name_ar, logo_url), away:away_team_id(name_ar, logo_url)',
           )
           .order('match_date', { ascending: false })
           .limit(500),

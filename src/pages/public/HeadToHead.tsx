@@ -39,7 +39,7 @@ export function HeadToHead() {
       const { data: matches } = await supabase
         .from('matches')
         .select(
-          'id, match_date, home_team_id, away_team_id, home_score, away_score, home:home_team_id(name_ar), away:away_team_id(name_ar), stadium:stadium_id(name_ar)',
+          'id, match_date, home_team_id, away_team_id, home_score, away_score, home:home_team_id(name_ar, logo_url), away:away_team_id(name_ar, logo_url), stadium:stadium_id(name_ar)',
         )
         .or(
           `and(home_team_id.eq.${a},away_team_id.eq.${b}),and(home_team_id.eq.${b},away_team_id.eq.${a})`,

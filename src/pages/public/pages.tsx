@@ -6,6 +6,7 @@ import { normalizeAr } from '@/lib/normalize'
 import { bahrainiFirst } from '@/lib/sort'
 import { Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
 import { StoredImage } from '@/components/StoredImage'
+import { Crest } from '@/components/Crest'
 import { Tabs } from '@/components/Tabs'
 import { Score } from '@/components/Score'
 
@@ -18,6 +19,7 @@ export function PublicList({
   filter,
   detail,
   countryField,
+  logoField,
 }: {
   title: string
   table: string
@@ -25,15 +27,16 @@ export function PublicList({
   detail: (id: string) => string
   /** Column holding the country code, to enable a بحريني/أجنبي filter. */
   countryField?: string
+  /** Column holding the logo/photo path — renders a crest on each tile. */
+  logoField?: string
 }) {
   const [q, setQ] = useState('')
   const [nat, setNat] = useState<'' | 'bh' | 'foreign'>('')
   const { data, isLoading } = useQuery({
-    queryKey: ['public-list', table, countryField ?? ''],
+    queryKey: ['public-list', table, countryField ?? '', logoField ?? ''],
     queryFn: async () => {
-      const cols = countryField
-        ? `id, name_ar, name_en, ${countryField}`
-        : 'id, name_ar, name_en'
+      const extras = [countryField, logoField].filter(Boolean).join(', ')
+      const cols = 'id, name_ar, name_en' + (extras ? `, ${extras}` : '')
       let query = supabase.from(table).select(cols).order('name_ar')
       if (filter) query = filter(query)
       const { data, error } = await query
@@ -82,15 +85,19 @@ export function PublicList({
     <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {list.map((r) => {
         const foreign = countryField && !isBhRow(r)
+        const logo = logoField ? (r[logoField] as string | null) : null
         return (
           <li key={r.id}>
             <Link
               to={detail(r.id)}
-              className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:border-brand-300"
+              className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 text-sm font-medium text-ink hover:border-brand-500"
             >
-              <span>{r.name_ar}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                {logoField && <Crest value={logo} name={r.name_ar} size={22} />}
+                <span className="truncate">{r.name_ar}</span>
+              </span>
               {foreign && (
-                <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-500">
+                <span className="shrink-0 rounded-full bg-ground px-1.5 py-0.5 text-[10px] text-ink-soft">
                   أجنبي
                 </span>
               )}
@@ -160,6 +167,7 @@ export function ClubsPage() {
       filter={(q) => q.eq('team_type', 'club')}
       detail={(id) => `/clubs/${id}`}
       countryField="country_code"
+      logoField="logo_url"
     />
   )
 }
@@ -170,6 +178,7 @@ export function PlayersPage() {
       table="players"
       detail={(id) => `/players/${id}`}
       countryField="nationality_country_code"
+      logoField="photo_url"
     />
   )
 }
@@ -180,6 +189,7 @@ export function NationalTeamsPage() {
       table="teams"
       filter={(q) => q.eq('team_type', 'national_team')}
       detail={(id) => `/clubs/${id}`}
+      logoField="logo_url"
     />
   )
 }
@@ -194,7 +204,7 @@ function useClubMatches(id: string) {
       const { data } = await supabase
         .from('matches')
         .select(
-          'id, match_date, status, home_team_id, away_team_id, home_score, away_score, home:home_team_id(id, name_ar), away:away_team_id(id, name_ar)',
+          'id, match_date, status, home_team_id, away_team_id, home_score, away_score, home:home_team_id(id, name_ar, logo_url), away:away_team_id(id, name_ar, logo_url)',
         )
         .or(`home_team_id.eq.${id},away_team_id.eq.${id}`)
         .order('match_date', { ascending: false })
@@ -547,7 +557,7 @@ function PlayerMatchesTab({ id }: { id: string }) {
       const { data } = await supabase
         .from('appearances')
         .select(
-          'id, is_starter, match:match_id(id, match_date, status, home_score, away_score, home:home_team_id(name_ar), away:away_team_id(name_ar))',
+          'id, is_starter, match:match_id(id, match_date, status, home_score, away_score, home:home_team_id(name_ar, logo_url), away:away_team_id(name_ar, logo_url))',
         )
         .eq('player_id', id)
         .is('deleted_at', null)
@@ -600,7 +610,7 @@ function PlayerGoalsTab({ id }: { id: string }) {
       const { data } = await supabase
         .from('goals')
         .select(
-          'id, minute, is_penalty, match:match_id(id, match_date, home:home_team_id(name_ar), away:away_team_id(name_ar))',
+          'id, minute, is_penalty, match:match_id(id, match_date, home:home_team_id(name_ar, logo_url), away:away_team_id(name_ar, logo_url))',
         )
         .eq('scorer_player_id', id)
         .eq('is_own_goal', false)
@@ -824,35 +834,52 @@ function MatchHistory({
 }) {
   if (matches.length === 0) return <EmptyState title="لا مباريات مسجّلة بعد" />
   return (
-    <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
       {matches.map((m) => {
         const homeIsThis = m.home?.id === highlightId
         return (
           <li key={m.id}>
             <Link
               to={`/matches/${m.id}`}
-              className="flex min-h-12 items-center justify-between px-4 text-sm hover:bg-zinc-50"
+              className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-2 text-sm hover:bg-ground"
             >
-              <span className="ltr-nums text-xs text-zinc-400">
+              <span className="ltr-nums shrink-0 text-xs text-ink-soft">
                 {m.match_date}
               </span>
-              <span className="text-zinc-800">
-                <span className={homeIsThis ? 'font-bold' : ''}>
-                  {m.home?.name_ar}
+              <span className="flex items-center justify-center gap-2 text-ink">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Crest
+                    value={m.home?.logo_url}
+                    name={m.home?.name_ar}
+                    size={20}
+                  />
+                  <span className={`truncate ${homeIsThis ? 'font-bold' : ''}`}>
+                    {m.home?.name_ar}
+                  </span>
                 </span>
                 {m.status === 'played' ? (
                   <Score
                     home={m.home_score}
                     away={m.away_score}
-                    className="mx-2 font-bold text-brand-700"
+                    className="shrink-0 rounded-md bg-brand-50 px-2 py-0.5 font-bold text-brand-700"
                   />
                 ) : (
-                  <span className="mx-2 text-zinc-400">ضد</span>
+                  <span className="shrink-0 text-ink-soft">ضد</span>
                 )}
-                <span className={!homeIsThis ? 'font-bold' : ''}>
-                  {m.away?.name_ar}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className={`truncate ${!homeIsThis ? 'font-bold' : ''}`}
+                  >
+                    {m.away?.name_ar}
+                  </span>
+                  <Crest
+                    value={m.away?.logo_url}
+                    name={m.away?.name_ar}
+                    size={20}
+                  />
                 </span>
               </span>
+              <span className="shrink-0" />
             </Link>
           </li>
         )

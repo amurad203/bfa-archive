@@ -6,34 +6,50 @@ import { normalizeAr } from '@/lib/normalize'
 import { Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
 import { PublicList } from './pages'
 import { Score } from '@/components/Score'
+import { Crest } from '@/components/Crest'
 
 // Shared compact match-row list.
 function MatchRows({ matches }: { matches: any[] }) {
   if (matches.length === 0) return <EmptyState title="لا مباريات مسجّلة بعد" />
   return (
-    <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
       {matches.map((m) => (
         <li key={m.id}>
           <Link
             to={`/matches/${m.id}`}
-            className="flex min-h-12 items-center justify-between px-4 text-sm hover:bg-zinc-50"
+            className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-2 text-sm hover:bg-ground"
           >
-            <span className="ltr-nums text-xs text-zinc-400">
+            <span className="ltr-nums shrink-0 text-xs text-ink-soft">
               {m.match_date}
             </span>
-            <span className="text-zinc-800">
-              {m.home?.name_ar}
+            <span className="flex items-center justify-center gap-2 text-ink">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Crest
+                  value={m.home?.logo_url}
+                  name={m.home?.name_ar}
+                  size={20}
+                />
+                <span className="truncate">{m.home?.name_ar}</span>
+              </span>
               {m.status === 'played' ? (
                 <Score
                   home={m.home_score}
                   away={m.away_score}
-                  className="mx-2 font-bold text-brand-700"
+                  className="shrink-0 rounded-md bg-brand-50 px-2 py-0.5 font-bold text-brand-700"
                 />
               ) : (
-                <span className="mx-2 text-zinc-400">ضد</span>
+                <span className="shrink-0 text-ink-soft">ضد</span>
               )}
-              {m.away?.name_ar}
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{m.away?.name_ar}</span>
+                <Crest
+                  value={m.away?.logo_url}
+                  name={m.away?.name_ar}
+                  size={20}
+                />
+              </span>
             </span>
+            <span className="shrink-0" />
           </Link>
         </li>
       ))}
@@ -42,7 +58,7 @@ function MatchRows({ matches }: { matches: any[] }) {
 }
 
 const matchSelect =
-  'id, match_date, status, home_score, away_score, home:home_team_id(name_ar), away:away_team_id(name_ar)'
+  'id, match_date, status, home_score, away_score, home:home_team_id(name_ar, logo_url), away:away_team_id(name_ar, logo_url)'
 
 /**
  * Bidi-safe numeric span for use inside RTL cells. Renders as an
@@ -451,7 +467,7 @@ export function CompetitionSeasonDetail() {
         .from('matches')
         .select(
           `id, match_date, stage, status, home_team_id, away_team_id, home_score, away_score,
-           home:home_team_id(name_ar), away:away_team_id(name_ar)`,
+           home:home_team_id(name_ar, logo_url), away:away_team_id(name_ar, logo_url)`,
         )
         .eq('competition_season_id', id!)
         .order('match_date', { ascending: true })
