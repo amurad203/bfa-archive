@@ -25,10 +25,16 @@ const playerFields: FieldDef[] = [
     type: 'text',
     required: true,
     full: true,
+    section: 'الهوية',
   },
   { name: 'name_en', label: 'الاسم بالإنجليزية', type: 'text', dir: 'ltr' },
   { name: 'known_as', label: 'الشهرة', type: 'text' },
-  { name: 'nationality_country_code', label: 'الجنسية', type: 'country' },
+  {
+    name: 'nationality_country_code',
+    label: 'الجنسية',
+    type: 'country',
+    section: 'الجنسية والميلاد',
+  },
   { name: 'second_nationality_code', label: 'جنسية ثانية', type: 'country' },
   {
     name: 'date_of_birth',
@@ -36,7 +42,13 @@ const playerFields: FieldDef[] = [
     type: 'date',
     hint: 'اتركه فارغًا إن لم يكن معروفًا',
   },
-  { name: 'position', label: 'المركز', type: 'select', options: positionOpts },
+  {
+    name: 'position',
+    label: 'المركز',
+    type: 'select',
+    options: positionOpts,
+    section: 'المواصفات الفنية',
+  },
   {
     name: 'preferred_foot',
     label: 'القدم المفضلة',
@@ -50,8 +62,15 @@ const playerFields: FieldDef[] = [
     type: 'image',
     folder: 'players',
     full: true,
+    section: 'الوسائط',
   },
-  { name: 'notes', label: 'ملاحظات', type: 'textarea', full: true },
+  {
+    name: 'notes',
+    label: 'ملاحظات',
+    type: 'textarea',
+    full: true,
+    section: 'ملاحظات',
+  },
 ]
 
 export function PlayersList() {

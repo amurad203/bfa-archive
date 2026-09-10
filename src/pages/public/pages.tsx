@@ -355,66 +355,144 @@ function PlayerOverviewTab({ id }: { id: string }) {
   const { data, isLoading } = useQuery({
     queryKey: ['player-overview', id],
     queryFn: async () => {
-      // Appearances/minutes come from v_player_stats; GOALS are counted from
-      // the goals table directly, so a scorer's goals tally even when no full
-      // lineup (appearance) was entered for that match.
-      const [{ data: stats }, { count: goalCount }, { data: clubs }] =
-        await Promise.all([
-          supabase.from('v_player_stats').select('*').eq('player_id', id),
-          supabase
-            .from('goals')
-            .select('*', { count: 'exact', head: true })
-            .eq('scorer_player_id', id)
-            .eq('is_own_goal', false)
-            .is('deleted_at', null),
-          supabase
-            .from('player_team_affiliations')
-            .select('id, start_date, end_date, team:team_id(id, name_ar)')
-            .eq('player_id', id)
-            .order('start_date', { nullsFirst: false }),
-        ])
+      const [
+        { data: stats },
+        { data: seasons },
+        { data: teams },
+        { data: clubs },
+      ] = await Promise.all([
+        supabase.from('v_player_stats').select('*').eq('player_id', id),
+        supabase.from('seasons').select('id, label'),
+        supabase.from('teams').select('id, name_ar'),
+        supabase
+          .from('player_team_affiliations')
+          .select('id, start_date, end_date, team:team_id(id, name_ar)')
+          .eq('player_id', id)
+          .order('start_date', { nullsFirst: false }),
+      ])
       const totals = ((stats ?? []) as any[]).reduce(
         (a, s) => ({
           appearances: a.appearances + (s.appearances ?? 0),
           starts: a.starts + (s.starts ?? 0),
           sub_apps: a.sub_apps + (s.sub_apps ?? 0),
           minutes: a.minutes + (s.minutes ?? 0),
+          goals: a.goals + (s.goals ?? 0),
         }),
-        { appearances: 0, starts: 0, sub_apps: 0, minutes: 0 },
+        { appearances: 0, starts: 0, sub_apps: 0, minutes: 0, goals: 0 },
       )
       return {
-        totals: { ...totals, goals: goalCount ?? 0 },
+        totals,
+        rows: (stats ?? []) as any[],
+        seasons: new Map(
+          ((seasons ?? []) as any[]).map((s) => [s.id, s.label as string]),
+        ),
+        teams: new Map(
+          ((teams ?? []) as any[]).map((t) => [t.id, t.name_ar as string]),
+        ),
         clubs: (clubs ?? []) as any[],
       }
     },
   })
   if (isLoading) return <Spinner />
   const tt = data?.totals
+  const rows = [...(data?.rows ?? [])].sort((a, b) => {
+    const la = data?.seasons.get(a.season_id) ?? ''
+    const lb = data?.seasons.get(b.season_id) ?? ''
+    return lb.localeCompare(la)
+  })
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <h2 className="mb-3 font-bold text-zinc-700">إحصائيات المسيرة</h2>
-        <div className="grid grid-cols-3 gap-3 text-center sm:grid-cols-5">
-          <Stat label="مباريات" value={tt?.appearances ?? 0} />
-          <Stat label="أساسي" value={tt?.starts ?? 0} />
-          <Stat label="بديل" value={tt?.sub_apps ?? 0} />
-          <Stat label="أهداف" value={tt?.goals ?? 0} />
-          <Stat label="دقائق" value={tt?.minutes ?? 0} />
-        </div>
-      </Card>
+      {/* KPI strip */}
+      <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+        <Kpi label="مباريات" value={tt?.appearances ?? 0} />
+        <Kpi label="أساسي" value={tt?.starts ?? 0} />
+        <Kpi label="بديل" value={tt?.sub_apps ?? 0} />
+        <Kpi label="أهداف" value={tt?.goals ?? 0} tone="brand" />
+        <Kpi label="دقائق" value={tt?.minutes ?? 0} />
+      </div>
+
+      {/* Per season/team breakdown */}
+      {rows.length > 0 && (
+        <Card className="!p-0">
+          <div className="border-b border-line px-4 py-3">
+            <h2 className="text-sm font-bold text-ink">
+              تفاصيل بحسب الموسم والنادي
+            </h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-[11px] uppercase text-ink-soft">
+                  <th className="px-3 py-2 text-start font-medium">الموسم</th>
+                  <th className="px-3 py-2 text-start font-medium">الفريق</th>
+                  <th className="ltr-nums px-3 py-2 text-center font-medium">
+                    مباريات
+                  </th>
+                  <th className="ltr-nums px-3 py-2 text-center font-medium">
+                    أساسي
+                  </th>
+                  <th className="ltr-nums px-3 py-2 text-center font-medium">
+                    بديل
+                  </th>
+                  <th className="ltr-nums px-3 py-2 text-center font-medium">
+                    أهداف
+                  </th>
+                  <th className="ltr-nums px-3 py-2 text-center font-medium">
+                    دقائق
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr
+                    key={`${r.season_id}-${r.team_id}-${i}`}
+                    className="border-t border-line"
+                  >
+                    <td className="ltr-nums px-3 py-2 text-ink-soft">
+                      {data?.seasons.get(r.season_id) ?? '—'}
+                    </td>
+                    <td className="px-3 py-2 text-ink">
+                      {data?.teams.get(r.team_id) ?? '—'}
+                    </td>
+                    <td className="ltr-nums px-3 py-2 text-center">
+                      {r.appearances ?? 0}
+                    </td>
+                    <td className="ltr-nums px-3 py-2 text-center">
+                      {r.starts ?? 0}
+                    </td>
+                    <td className="ltr-nums px-3 py-2 text-center">
+                      {r.sub_apps ?? 0}
+                    </td>
+                    <td className="ltr-nums px-3 py-2 text-center font-bold text-brand-700">
+                      {r.goals ?? 0}
+                    </td>
+                    <td className="ltr-nums px-3 py-2 text-center">
+                      {r.minutes ?? 0}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
       {(data?.clubs ?? []).length > 0 && (
         <Card>
-          <h2 className="mb-3 font-bold text-zinc-700">تاريخ الأندية</h2>
-          <ul className="flex flex-col gap-1 text-sm">
+          <h2 className="mb-3 text-sm font-bold text-ink">تاريخ الأندية</h2>
+          <ul className="flex flex-col gap-2 text-sm">
             {(data?.clubs ?? []).map((c) => (
-              <li key={c.id} className="flex items-center justify-between">
+              <li
+                key={c.id}
+                className="flex items-center justify-between rounded-lg bg-ground px-3 py-2"
+              >
                 <Link
                   to={`/clubs/${c.team?.id}`}
-                  className="text-zinc-800 hover:text-brand-700"
+                  className="font-medium text-ink hover:text-brand-700"
                 >
                   {c.team?.name_ar}
                 </Link>
-                <span className="ltr-nums text-xs text-zinc-400">
+                <span className="ltr-nums text-xs text-ink-soft">
                   {c.start_date?.slice(0, 4) ?? '؟'} –{' '}
                   {c.end_date?.slice(0, 4) ?? '…'}
                 </span>
@@ -423,6 +501,27 @@ function PlayerOverviewTab({ id }: { id: string }) {
           </ul>
         </Card>
       )}
+    </div>
+  )
+}
+
+function Kpi({
+  label,
+  value,
+  tone,
+}: {
+  label: string
+  value: number
+  tone?: 'brand'
+}) {
+  return (
+    <div className="rounded-xl border border-line bg-white p-3 text-center">
+      <p
+        className={`ltr-nums text-xl font-extrabold ${tone === 'brand' ? 'text-brand-600' : 'text-ink'}`}
+      >
+        {value}
+      </p>
+      <p className="mt-0.5 text-[11px] text-ink-soft">{label}</p>
     </div>
   )
 }
@@ -525,48 +624,128 @@ function PlayerGoalsTab({ id }: { id: string }) {
   )
 }
 
+const POSITION_LABELS: Record<string, string> = {
+  GK: 'حارس مرمى',
+  DF: 'مدافع',
+  MF: 'وسط',
+  FW: 'مهاجم',
+}
+const FOOT_LABELS: Record<string, string> = {
+  right: 'يمنى',
+  left: 'يسرى',
+  both: 'كلتاهما',
+}
+
+function ageFromDob(dob?: string | null): number | null {
+  if (!dob) return null
+  const b = new Date(dob)
+  if (Number.isNaN(b.getTime())) return null
+  const now = new Date()
+  let age = now.getFullYear() - b.getFullYear()
+  const m = now.getMonth() - b.getMonth()
+  if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age--
+  return age
+}
+
 export function PlayerDetail() {
   const { id } = useParams()
-  const { data: p, isLoading } = useQuery({
-    queryKey: ['public-player', id],
+  const { data, isLoading } = useQuery({
+    queryKey: ['public-player-hero', id],
     queryFn: async () => {
-      const { data } = await supabase
-        .from('players')
-        .select('*, country:nationality_country_code(name_ar, flag_emoji)')
-        .eq('id', id!)
-        .single()
-      return data as any
+      const [{ data: p }, { data: stats }, { count: goalCount }] =
+        await Promise.all([
+          supabase
+            .from('players')
+            .select('*, country:nationality_country_code(name_ar, flag_emoji)')
+            .eq('id', id!)
+            .single(),
+          supabase.from('v_player_stats').select('*').eq('player_id', id!),
+          supabase
+            .from('goals')
+            .select('*', { count: 'exact', head: true })
+            .eq('scorer_player_id', id!)
+            .eq('is_own_goal', false)
+            .is('deleted_at', null),
+        ])
+      const totals = ((stats ?? []) as any[]).reduce(
+        (a, s) => ({
+          appearances: a.appearances + (s.appearances ?? 0),
+          minutes: a.minutes + (s.minutes ?? 0),
+        }),
+        { appearances: 0, minutes: 0 },
+      )
+      return { p: p as any, totals: { ...totals, goals: goalCount ?? 0 } }
     },
   })
   if (isLoading) return <Spinner />
+  const p = data?.p
   if (!p) return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
+  const foreign = p.nationality_country_code !== 'BH'
+  const age = ageFromDob(p.date_of_birth)
+  const t = data!.totals
   return (
     <div className="flex flex-col gap-5">
-      <Card>
-        <div className="flex items-center gap-4">
+      {/* Hero */}
+      <div
+        className="overflow-hidden rounded-2xl text-white shadow-sm"
+        style={{
+          background:
+            'linear-gradient(135deg, var(--color-brand-900), var(--color-brand-700) 60%, var(--color-brand-500))',
+        }}
+      >
+        <div className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center sm:p-6">
           <StoredImage
             value={p.photo_url}
             alt={p.name_ar}
-            className="size-20 rounded-full object-cover"
+            className="size-24 rounded-full border-4 border-white/25 bg-white/10 object-cover"
           />
           <div>
-            <h1 className="text-2xl font-extrabold text-zinc-800">
-              {p.name_ar}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-extrabold sm:text-3xl">
+                {p.name_ar}
+              </h1>
+              {foreign && (
+                <span className="rounded-full bg-white/15 px-2 py-0.5 text-[11px]">
+                  أجنبي
+                </span>
+              )}
+            </div>
             {p.known_as && (
-              <p className="text-sm text-zinc-500">{p.known_as}</p>
+              <p className="mt-0.5 text-sm text-white/80">«{p.known_as}»</p>
             )}
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/90">
+              {p.country && (
+                <InfoBit
+                  label="الجنسية"
+                  value={`${p.country.flag_emoji ?? ''} ${p.country.name_ar}`}
+                />
+              )}
+              {p.position && (
+                <InfoBit
+                  label="المركز"
+                  value={POSITION_LABELS[p.position] ?? p.position}
+                />
+              )}
+              {p.preferred_foot && (
+                <InfoBit
+                  label="القدم"
+                  value={FOOT_LABELS[p.preferred_foot] ?? p.preferred_foot}
+                />
+              )}
+              {age != null && <InfoBit label="العمر" value={`${age} سنة`} />}
+              {p.height_cm && (
+                <InfoBit label="الطول" value={`${p.height_cm} سم`} />
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3 text-center sm:min-w-[280px]">
+            <HeroKpi label="مباريات" value={t.appearances} />
+            <HeroKpi label="أهداف" value={t.goals} />
+            <HeroKpi label="دقائق" value={t.minutes} />
           </div>
         </div>
-        <div className="mt-2 flex flex-wrap gap-4 text-sm text-zinc-600">
-          {p.country && (
-            <span>
-              {p.country.flag_emoji} {p.country.name_ar}
-            </span>
-          )}
-          {p.position && <span>{p.position}</span>}
-        </div>
-      </Card>
+      </div>
+
       <Tabs
         items={[
           {
@@ -586,6 +765,24 @@ export function PlayerDetail() {
           },
         ]}
       />
+    </div>
+  )
+}
+
+function InfoBit({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="text-white/60">{label}:</span>
+      <span className="font-medium">{value}</span>
+    </span>
+  )
+}
+
+function HeroKpi({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-xl bg-white/10 p-3 backdrop-blur-sm">
+      <p className="ltr-nums text-xl font-extrabold">{value}</p>
+      <p className="mt-0.5 text-[11px] text-white/70">{label}</p>
     </div>
   )
 }

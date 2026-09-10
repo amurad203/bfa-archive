@@ -20,6 +20,8 @@ export type FieldDef = {
   folder?: string
   /** Full width even in a 2-col grid. */
   full?: boolean
+  /** If set, render a section heading BEFORE this field. */
+  section?: string
 }
 
 interface Props {
@@ -155,78 +157,94 @@ export function GenericEntityForm({
           }}
           className="grid grid-cols-1 gap-4 sm:grid-cols-2"
         >
-          {fields.map((f) => (
-            <div key={f.name} className={f.full ? 'sm:col-span-2' : ''}>
-              <Field label={f.label} required={f.required} hint={f.hint}>
-                {f.type === 'image' ? (
-                  <ImageUpload
-                    value={values[f.name] || null}
-                    onChange={(v) => set(f.name, v ?? '')}
-                    folder={f.folder ?? 'misc'}
-                    label={f.label}
-                  />
-                ) : f.type === 'textarea' ? (
-                  <Textarea
-                    value={values[f.name] ?? ''}
-                    onChange={(e) => set(f.name, e.target.value)}
-                  />
-                ) : f.type === 'select' ? (
-                  <Select
-                    value={values[f.name] ?? ''}
-                    onChange={(e) => set(f.name, e.target.value)}
-                  >
-                    <option value="">—</option>
-                    {f.options?.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </Select>
-                ) : f.type === 'country' ? (
-                  <Select
-                    value={values[f.name] ?? ''}
-                    onChange={(e) => set(f.name, e.target.value)}
-                  >
-                    <option value="">—</option>
-                    {(countries ?? []).map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.flag_emoji ? `${c.flag_emoji} ` : ''}
-                        {c.name_ar}
-                      </option>
-                    ))}
-                  </Select>
-                ) : (
-                  <Input
-                    type={
-                      f.type === 'number'
-                        ? 'number'
-                        : f.type === 'date'
-                          ? 'date'
-                          : 'text'
-                    }
-                    dir={
-                      f.dir ??
-                      (f.type === 'number' || f.type === 'date'
-                        ? 'ltr'
-                        : undefined)
-                    }
-                    value={values[f.name] ?? ''}
-                    onChange={(e) => set(f.name, e.target.value)}
-                  />
+          {fields.flatMap((f) => {
+            const nodes: React.ReactNode[] = []
+            if (f.section) {
+              nodes.push(
+                <div
+                  key={`sec-${f.name}`}
+                  className="mt-1 border-b border-line pb-1 sm:col-span-2"
+                >
+                  <h3 className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
+                    {f.section}
+                  </h3>
+                </div>,
+              )
+            }
+            nodes.push(
+              <div key={f.name} className={f.full ? 'sm:col-span-2' : ''}>
+                <Field label={f.label} required={f.required} hint={f.hint}>
+                  {f.type === 'image' ? (
+                    <ImageUpload
+                      value={values[f.name] || null}
+                      onChange={(v) => set(f.name, v ?? '')}
+                      folder={f.folder ?? 'misc'}
+                      label={f.label}
+                    />
+                  ) : f.type === 'textarea' ? (
+                    <Textarea
+                      value={values[f.name] ?? ''}
+                      onChange={(e) => set(f.name, e.target.value)}
+                    />
+                  ) : f.type === 'select' ? (
+                    <Select
+                      value={values[f.name] ?? ''}
+                      onChange={(e) => set(f.name, e.target.value)}
+                    >
+                      <option value="">—</option>
+                      {f.options?.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : f.type === 'country' ? (
+                    <Select
+                      value={values[f.name] ?? ''}
+                      onChange={(e) => set(f.name, e.target.value)}
+                    >
+                      <option value="">—</option>
+                      {(countries ?? []).map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.flag_emoji ? `${c.flag_emoji} ` : ''}
+                          {c.name_ar}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <Input
+                      type={
+                        f.type === 'number'
+                          ? 'number'
+                          : f.type === 'date'
+                            ? 'date'
+                            : 'text'
+                      }
+                      dir={
+                        f.dir ??
+                        (f.type === 'number' || f.type === 'date'
+                          ? 'ltr'
+                          : undefined)
+                      }
+                      value={values[f.name] ?? ''}
+                      onChange={(e) => set(f.name, e.target.value)}
+                    />
+                  )}
+                </Field>
+                {f.name === dedupeField && (
+                  <div className="mt-1">
+                    <DuplicateWarning
+                      table={table}
+                      value={values[f.name] ?? ''}
+                      excludeId={id}
+                      linkBase={dedupeLink}
+                    />
+                  </div>
                 )}
-              </Field>
-              {f.name === dedupeField && (
-                <div className="mt-1">
-                  <DuplicateWarning
-                    table={table}
-                    value={values[f.name] ?? ''}
-                    excludeId={id}
-                    linkBase={dedupeLink}
-                  />
-                </div>
-              )}
-            </div>
-          ))}
+              </div>,
+            )
+            return nodes
+          })}
 
           {error && (
             <p className="text-sm text-red-600 sm:col-span-2">{error}</p>

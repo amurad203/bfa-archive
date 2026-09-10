@@ -5,15 +5,15 @@
     'Noto Sans Arabic', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui,
     -apple-system, 'Segoe UI', sans-serif;
 
-  /* Bahrain Burgundy — the archive's primary identity (per design spec §3). */
-  --color-brand-50: #f6ebed;
-  --color-brand-100: #ecd6da;
-  --color-brand-300: #c99aa2;
-  --color-brand-500: #7a1f2b;
-  --color-brand-600: #6e1a26;
-  --color-brand-700: #58141d;
-  --color-brand-800: #431017;
-  --color-brand-900: #2b0a0f;
+  /* Bahrain Red — vivid, sporty, still rooted in the national identity. */
+  --color-brand-50: #fef2f2;
+  --color-brand-100: #fee2e2;
+  --color-brand-300: #f8a3a3;
+  --color-brand-500: #d92a2a;
+  --color-brand-600: #c01f24;
+  --color-brand-700: #9c1a1e;
+  --color-brand-800: #7a1518;
+  --color-brand-900: #4d0d10;
 
   /* Neutrals — cool, sporty grays for a stats-site feel. */
   --color-surface: #ffffff;
