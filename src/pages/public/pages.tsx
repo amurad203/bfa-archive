@@ -425,19 +425,19 @@ function PlayerOverviewTab({ id }: { id: string }) {
                 <tr className="text-[11px] uppercase text-ink-soft">
                   <th className="px-3 py-2 text-start font-medium">الموسم</th>
                   <th className="px-3 py-2 text-start font-medium">الفريق</th>
-                  <th className="ltr-nums px-3 py-2 text-center font-medium">
+                  <th className="w-16 px-2 py-2 text-center font-medium">
                     مباريات
                   </th>
-                  <th className="ltr-nums px-3 py-2 text-center font-medium">
+                  <th className="w-16 px-2 py-2 text-center font-medium">
                     أساسي
                   </th>
-                  <th className="ltr-nums px-3 py-2 text-center font-medium">
+                  <th className="w-16 px-2 py-2 text-center font-medium">
                     بديل
                   </th>
-                  <th className="ltr-nums px-3 py-2 text-center font-medium">
+                  <th className="w-16 px-2 py-2 text-center font-medium">
                     أهداف
                   </th>
-                  <th className="ltr-nums px-3 py-2 text-center font-medium">
+                  <th className="w-16 px-2 py-2 text-center font-medium">
                     دقائق
                   </th>
                 </tr>
@@ -448,25 +448,27 @@ function PlayerOverviewTab({ id }: { id: string }) {
                     key={`${r.season_id}-${r.team_id}-${i}`}
                     className="border-t border-line"
                   >
-                    <td className="ltr-nums px-3 py-2 text-ink-soft">
-                      {data?.seasons.get(r.season_id) ?? '—'}
+                    <td className="px-3 py-2 text-ink-soft">
+                      <span className="ltr-nums">
+                        {data?.seasons.get(r.season_id) ?? '—'}
+                      </span>
                     </td>
                     <td className="px-3 py-2 text-ink">
                       {data?.teams.get(r.team_id) ?? '—'}
                     </td>
-                    <td className="ltr-nums px-3 py-2 text-center">
+                    <td className="w-16 px-2 py-2 text-center tabular-nums">
                       {r.appearances ?? 0}
                     </td>
-                    <td className="ltr-nums px-3 py-2 text-center">
+                    <td className="w-16 px-2 py-2 text-center tabular-nums">
                       {r.starts ?? 0}
                     </td>
-                    <td className="ltr-nums px-3 py-2 text-center">
+                    <td className="w-16 px-2 py-2 text-center tabular-nums">
                       {r.sub_apps ?? 0}
                     </td>
-                    <td className="ltr-nums px-3 py-2 text-center font-bold text-brand-700">
+                    <td className="w-16 px-2 py-2 text-center font-bold tabular-nums text-brand-600">
                       {r.goals ?? 0}
                     </td>
-                    <td className="ltr-nums px-3 py-2 text-center">
+                    <td className="w-16 px-2 py-2 text-center tabular-nums">
                       {r.minutes ?? 0}
                     </td>
                   </tr>
@@ -546,31 +548,31 @@ function PlayerMatchesTab({ id }: { id: string }) {
   if ((data ?? []).length === 0)
     return <EmptyState title="لا مشاركات موثّقة بعد" />
   return (
-    <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
       {(data ?? []).map((a) => (
         <li key={a.id}>
           <Link
             to={`/matches/${a.match.id}`}
-            className="flex min-h-12 items-center justify-between px-4 text-sm hover:bg-zinc-50"
+            className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-3 px-4 text-sm hover:bg-ground"
           >
-            <span className="ltr-nums text-xs text-zinc-400">
+            <span className="ltr-nums shrink-0 text-xs text-ink-soft">
               {a.match.match_date}
             </span>
-            <span className="text-zinc-800">
-              {a.match.home?.name_ar}
+            <span className="flex items-center justify-center gap-2 text-ink">
+              <span className="truncate">{a.match.home?.name_ar}</span>
               {a.match.status === 'played' ? (
                 <Score
                   home={a.match.home_score}
                   away={a.match.away_score}
-                  className="mx-2 font-bold text-brand-700"
+                  className="shrink-0 rounded-md bg-brand-50 px-2 py-0.5 font-bold text-brand-700"
                 />
               ) : (
-                <span className="mx-2 text-zinc-400">ضد</span>
+                <span className="text-ink-soft">ضد</span>
               )}
-              {a.match.away?.name_ar}
-              {!a.is_starter && (
-                <span className="ms-2 text-xs text-zinc-400">(بديل)</span>
-              )}
+              <span className="truncate">{a.match.away?.name_ar}</span>
+            </span>
+            <span className="shrink-0 text-[11px] text-ink-soft">
+              {a.is_starter ? 'أساسي' : 'بديل'}
             </span>
           </Link>
         </li>
@@ -600,22 +602,26 @@ function PlayerGoalsTab({ id }: { id: string }) {
   if ((data ?? []).length === 0)
     return <EmptyState title="لا أهداف موثّقة بعد" />
   return (
-    <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
       {(data ?? []).map((g) => (
         <li key={g.id}>
           <Link
             to={`/matches/${g.match.id}`}
-            className="flex min-h-12 items-center justify-between px-4 text-sm hover:bg-zinc-50"
+            className="grid min-h-12 grid-cols-[3.5rem_1fr_auto] items-center gap-3 px-4 text-sm hover:bg-ground"
           >
-            <span className="ltr-nums w-12 text-zinc-400">
-              {g.minute != null ? `'${g.minute}` : '—'}
-              {g.is_penalty ? ' (ركلة جزاء)' : ''}
-            </span>
-            <span className="text-zinc-800">
-              {g.match.home?.name_ar} ضد {g.match.away?.name_ar}
-              <span className="ltr-nums ms-2 text-xs text-zinc-400">
-                {g.match.match_date}
+            <span className="tabular-nums text-brand-600">
+              <span className="ltr-nums">
+                {g.minute != null ? `${g.minute}'` : '—'}
               </span>
+              {g.is_penalty && (
+                <span className="ms-1 text-[10px] text-ink-soft">(ج.ح)</span>
+              )}
+            </span>
+            <span className="truncate text-ink">
+              {g.match.home?.name_ar} × {g.match.away?.name_ar}
+            </span>
+            <span className="ltr-nums shrink-0 text-xs text-ink-soft">
+              {g.match.match_date}
             </span>
           </Link>
         </li>
