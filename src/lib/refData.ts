@@ -52,12 +52,12 @@ export function usePlayers() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('players')
-        .select('id, name_ar, name_en, nationality_country_code')
+        .select('id, name_ar, name_en, country_code:nationality_country_code')
         .order('name_ar')
       if (error) throw error
       return bahrainiFirst(
         (data ?? []) as any[],
-        (p) => p.nationality_country_code,
+        (p) => p.country_code,
         (p) => p.name_ar,
       ) as RefNamed[]
     },
@@ -70,12 +70,12 @@ export function useCoaches() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('coaches')
-        .select('id, name_ar, name_en, nationality_country_code')
+        .select('id, name_ar, name_en, country_code:nationality_country_code')
         .order('name_ar')
       if (error) throw error
       return bahrainiFirst(
         (data ?? []) as any[],
-        (c) => c.nationality_country_code,
+        (c) => c.country_code,
         (c) => c.name_ar,
       ) as RefNamed[]
     },
@@ -88,10 +88,14 @@ export function useStadiums() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('stadiums')
-        .select('id, name_ar, name_en')
+        .select('id, name_ar, name_en, country_code')
         .order('name_ar')
       if (error) throw error
-      return data as RefNamed[]
+      return bahrainiFirst(
+        (data ?? []) as any[],
+        (s) => s.country_code,
+        (s) => s.name_ar,
+      ) as RefNamed[]
     },
   })
 }

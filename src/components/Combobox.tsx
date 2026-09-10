@@ -5,6 +5,8 @@ export interface ComboOption {
   id: string
   label: string
   sublabel?: string | null
+  /** Optional Bahraini / foreign group — a header appears between groups. */
+  group?: 'bh' | 'foreign'
 }
 
 interface Props {
@@ -142,23 +144,44 @@ export function Combobox({
           </div>
 
           <ul className="max-h-64 overflow-y-auto">
-            {filtered.map((o, i) => (
-              <li key={o.id}>
-                <button
-                  type="button"
-                  onMouseEnter={() => setActive(i)}
-                  onClick={() => choose(o.id)}
-                  className={`flex min-h-11 w-full flex-col items-start justify-center px-3 text-start ${
-                    i === active ? 'bg-brand-50' : 'hover:bg-zinc-50'
-                  }`}
-                >
-                  <span className="text-sm text-zinc-800">{o.label}</span>
-                  {o.sublabel && (
-                    <span className="text-xs text-zinc-400">{o.sublabel}</span>
+            {filtered.map((o, i) => {
+              // Insert a group divider whenever the group changes. Skipped
+              // while a search term is active — the split only matters when
+              // browsing the full list.
+              const prev = i > 0 ? filtered[i - 1].group : undefined
+              const showDivider = !term && o.group && o.group !== prev
+              return (
+                <li key={o.id}>
+                  {showDivider && (
+                    <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-zinc-100 bg-zinc-50 px-3 py-1 text-[10px] font-bold uppercase text-zinc-500">
+                      {o.group === 'bh' ? 'بحريني' : 'أجنبي'}
+                    </div>
                   )}
-                </button>
-              </li>
-            ))}
+                  <button
+                    type="button"
+                    onMouseEnter={() => setActive(i)}
+                    onClick={() => choose(o.id)}
+                    className={`flex min-h-11 w-full items-center justify-between gap-2 px-3 text-start ${
+                      i === active ? 'bg-brand-50' : 'hover:bg-zinc-50'
+                    }`}
+                  >
+                    <span className="flex flex-col items-start">
+                      <span className="text-sm text-zinc-800">{o.label}</span>
+                      {o.sublabel && (
+                        <span className="text-xs text-zinc-400">
+                          {o.sublabel}
+                        </span>
+                      )}
+                    </span>
+                    {o.group === 'foreign' && (
+                      <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-500">
+                        أجنبي
+                      </span>
+                    )}
+                  </button>
+                </li>
+              )
+            })}
 
             {filtered.length === 0 && !showAddNew && (
               <li className="px-3 py-3 text-center text-sm text-zinc-400">

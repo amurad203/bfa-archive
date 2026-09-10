@@ -225,6 +225,7 @@ export function MatchForm() {
       id: t.id,
       label: t.name_ar,
       sublabel: t.name_en,
+      group: (t.country_code === 'BH' ? 'bh' : 'foreign') as 'bh' | 'foreign',
     }))
   }, [teams.data, section])
 
@@ -234,6 +235,7 @@ export function MatchForm() {
         id: p.id,
         label: p.name_ar,
         sublabel: p.name_en,
+        group: (p.country_code === 'BH' ? 'bh' : 'foreign') as 'bh' | 'foreign',
       })),
     [players.data],
   )
@@ -243,6 +245,7 @@ export function MatchForm() {
         id: c.id,
         label: c.name_ar,
         sublabel: c.name_en,
+        group: (c.country_code === 'BH' ? 'bh' : 'foreign') as 'bh' | 'foreign',
       })),
     [coaches.data],
   )
@@ -252,6 +255,7 @@ export function MatchForm() {
         id: s.id,
         label: s.name_ar,
         sublabel: s.name_en,
+        group: (s.country_code === 'BH' ? 'bh' : 'foreign') as 'bh' | 'foreign',
       })),
     [stadiums.data],
   )
