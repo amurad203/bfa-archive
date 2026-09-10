@@ -35,7 +35,12 @@ const playerFields: FieldDef[] = [
     type: 'country',
     section: 'الجنسية والميلاد',
   },
-  { name: 'second_nationality_code', label: 'جنسية ثانية', type: 'country' },
+  {
+    name: 'second_nationality_code',
+    label: 'الجنسية الثانية',
+    type: 'country',
+    revealLabel: 'يحمل جنسية ثانية',
+  },
   {
     name: 'date_of_birth',
     label: 'تاريخ الميلاد',

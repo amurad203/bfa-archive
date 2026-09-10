@@ -22,6 +22,12 @@ export type FieldDef = {
   full?: boolean
   /** If set, render a section heading BEFORE this field. */
   section?: string
+  /**
+   * If set, the field is hidden by default behind a checkbox with this label.
+   * Ticking the checkbox reveals the actual field. Auto-shown when the record
+   * being edited already has a value.
+   */
+  revealLabel?: string
 }
 
 interface Props {
@@ -59,6 +65,7 @@ export function GenericEntityForm({
   const queryClient = useQueryClient()
   const { data: countries } = useCountries()
   const [values, setValues] = useState<Record<string, string>>({})
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -79,11 +86,16 @@ export function GenericEntityForm({
   useEffect(() => {
     if (existing) {
       const next: Record<string, string> = {}
+      const nextRevealed: Record<string, boolean> = {}
       for (const f of fields) {
         const v = existing[f.name]
-        next[f.name] = v == null ? '' : String(v)
+        const str = v == null ? '' : String(v)
+        next[f.name] = str
+        // Auto-reveal any conditional field that already carries a value.
+        if (f.revealLabel && str !== '') nextRevealed[f.name] = true
       }
       setValues(next)
+      setRevealed(nextRevealed)
     } else if (!isEdit) {
       // Defaults for a new row.
       const next: Record<string, string> = {}
@@ -170,6 +182,25 @@ export function GenericEntityForm({
                   </h3>
                 </div>,
               )
+            }
+            // Conditional field: show only the reveal checkbox until it's ticked.
+            if (f.revealLabel && !revealed[f.name]) {
+              nodes.push(
+                <div key={f.name} className={f.full ? 'sm:col-span-2' : ''}>
+                  <label className="flex min-h-11 items-center gap-2 rounded-lg border border-dashed border-line bg-ground/50 px-3 text-sm text-ink-soft hover:text-ink">
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      onChange={(e) => {
+                        if (e.target.checked)
+                          setRevealed((r) => ({ ...r, [f.name]: true }))
+                      }}
+                    />
+                    {f.revealLabel}
+                  </label>
+                </div>,
+              )
+              return nodes
             }
             nodes.push(
               <div key={f.name} className={f.full ? 'sm:col-span-2' : ''}>
