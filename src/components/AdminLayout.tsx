@@ -1,6 +1,6 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, Link, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
-import { Button } from './ui'
 
 const navItems: Array<{ to: string; label: string; end?: boolean }> = [
   { to: '/admin', label: 'لوحة التحكم', end: true },
@@ -18,57 +18,95 @@ const navItems: Array<{ to: string; label: string; end?: boolean }> = [
 
 export function AdminLayout() {
   const { profile, signOut } = useAuth()
+  const navigate = useNavigate()
+  const [q, setQ] = useState('')
 
   return (
-    <div className="min-h-screen bg-zinc-50 md:grid md:grid-cols-[260px_1fr]">
-      <aside className="border-b border-zinc-200 bg-white md:border-e md:border-b-0">
-        <Link to="/" className="block p-4 hover:bg-zinc-50">
-          <p className="text-sm font-bold text-zinc-800">
-            أرشيف الكرة البحرينية
-          </p>
-          <p className="text-xs text-zinc-500">لوحة الإدارة</p>
-        </Link>
-        <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:overflow-visible md:pb-4">
-          <Link
-            to="/"
-            className="min-h-11 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-50"
-          >
-            ← الرئيسية والبحث
+    <div className="flex min-h-screen flex-col bg-ground">
+      {/* Same branded top bar as the public site (dark burgundy with search) */}
+      <header className="sticky top-0 z-40 bg-brand-900 text-white">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+          <Link to="/" className="flex shrink-0 items-center gap-2">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-white/15 text-base">
+              ⚽
+            </span>
+            <span className="hidden text-sm font-extrabold sm:block">
+              أرشيف الكرة البحرينية
+            </span>
+            <span className="hidden rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-white/85 sm:block">
+              الإدارة
+            </span>
           </Link>
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                [
-                  'min-h-11 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-brand-50 text-brand-700'
-                    : 'text-zinc-600 hover:bg-zinc-100',
-                ].join(' ')
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-      </aside>
 
-      <div className="flex min-h-screen flex-col">
-        <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3">
-          <span className="text-sm text-zinc-500">
-            {profile?.display_name ?? 'محرّر'}
-            {profile?.role ? ` · ${profile.role}` : ''}
-          </span>
-          <Button variant="ghost" onClick={() => void signOut()}>
-            تسجيل الخروج
-          </Button>
-        </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 p-5">
-          <Outlet />
-        </main>
-      </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (q.trim())
+                navigate(`/search?q=${encodeURIComponent(q.trim())}`)
+            }}
+            className="flex flex-1 justify-center"
+          >
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="ابحث عن لاعب، نادٍ، مباراة…"
+              className="h-9 w-full max-w-md rounded-full border border-white/15 bg-white/10 px-4 text-sm text-white placeholder:text-white/50 focus:border-white/40 focus:bg-white/15 focus:outline-none"
+            />
+          </form>
+
+          <div className="flex shrink-0 items-center gap-2 text-sm">
+            <span className="hidden text-white/70 sm:inline">
+              {profile?.display_name ?? 'محرّر'}
+              {profile?.role ? ` · ${profile.role}` : ''}
+            </span>
+            <Link
+              to="/"
+              className="rounded-lg bg-white/15 px-3 py-1.5 font-semibold hover:bg-white/25"
+            >
+              الموقع
+            </Link>
+            <button
+              onClick={() => void signOut()}
+              className="text-white/70 hover:text-white"
+            >
+              خروج
+            </button>
+          </div>
+        </div>
+
+        {/* Admin tabs (same underline style as public) */}
+        <div className="border-t border-white/10">
+          <nav className="mx-auto flex max-w-6xl gap-0.5 overflow-x-auto px-3">
+            {navItems.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  [
+                    'whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors',
+                    isActive
+                      ? 'border-white text-white'
+                      : 'border-transparent text-white/60 hover:text-white',
+                  ].join(' ')
+                }
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
+        <Outlet />
+      </main>
+
+      <footer className="border-t border-line bg-white">
+        <div className="mx-auto max-w-6xl px-4 py-4 text-center text-xs text-ink-soft">
+          أرشيف كرة القدم البحرينية — لوحة الإدارة
+        </div>
+      </footer>
     </div>
   )
 }
