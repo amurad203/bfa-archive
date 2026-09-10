@@ -217,7 +217,7 @@ export function LiveSearch() {
           }}
           onKeyDown={onKey}
           placeholder="ابحث عن لاعب، نادٍ، مباراة…"
-          className="h-9 w-full rounded-full border border-white/15 bg-white/10 px-4 text-sm text-white placeholder:text-white/50 focus:border-white/40 focus:bg-white/15 focus:outline-none"
+          className="h-9 w-full rounded-full border border-white/15 bg-white/10 px-4 text-white placeholder:text-white/50 focus:border-white/40 focus:bg-white/15 focus:outline-none text-base sm:text-sm"
         />
 
         {showPanel && (
