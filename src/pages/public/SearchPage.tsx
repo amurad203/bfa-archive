@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { normalizeAr } from '@/lib/normalize'
-import { Card, EmptyState, Spinner } from '@/components/ui'
+import { EmptyState, Spinner } from '@/components/ui'
 import { Crest } from '@/components/Crest'
 
 interface Hit {
