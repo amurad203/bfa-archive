@@ -305,9 +305,6 @@ export function SeasonsPage() {
                 <h2 className="ltr-nums text-lg font-extrabold text-brand-700">
                   {decade}s
                 </h2>
-                <span className="ltr-nums rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">
-                  {seasons.length} موسم
-                </span>
                 <span className="h-px flex-1 bg-line" />
               </div>
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
