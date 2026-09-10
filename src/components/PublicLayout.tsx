@@ -1,6 +1,28 @@
-import { NavLink, Link, Outlet } from 'react-router-dom'
+import { NavLink, Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import { LiveSearch } from './LiveSearch'
+
+function BackBar() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  // Hide on the home page — nowhere to go back to.
+  if (location.pathname === '/') return null
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 pt-3">
+      <button
+        type="button"
+        onClick={() => {
+          if (window.history.length > 1) navigate(-1)
+          else navigate('/')
+        }}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink-soft shadow-sm hover:border-brand-500 hover:text-brand-700"
+      >
+        <span aria-hidden>→</span>
+        <span>رجوع</span>
+      </button>
+    </div>
+  )
+}
 
 const nav = [
   { to: '/', label: 'الرئيسية', end: true },
@@ -73,6 +95,8 @@ export function PublicLayout() {
           </nav>
         </div>
       </header>
+
+      <BackBar />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5">
         <Outlet />
