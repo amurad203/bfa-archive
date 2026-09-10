@@ -227,36 +227,125 @@ export function StadiumDetail() {
 // ---------------------------------------------------------------------------
 // Seasons
 // ---------------------------------------------------------------------------
+interface SeasonRow {
+  id: string
+  label: string
+  comps: number
+  matches: number
+}
+
+function decadeOf(label: string): number {
+  // "2001-2002" → 2000
+  const start = parseInt(label.slice(0, 4), 10)
+  return Number.isNaN(start) ? 0 : Math.floor(start / 10) * 10
+}
+
 export function SeasonsPage() {
   const { data, isLoading } = useQuery({
-    queryKey: ['public-seasons'],
+    queryKey: ['public-seasons-rich'],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('seasons')
-        .select('id, label')
-        .order('label', { ascending: false })
-      if (error) throw error
-      return data as { id: string; label: string }[]
+      const [{ data: seasons }, { data: cs }, { data: matches }] =
+        await Promise.all([
+          supabase
+            .from('seasons')
+            .select('id, label')
+            .order('label', { ascending: false }),
+          supabase.from('competition_seasons').select('season_id'),
+          supabase.from('matches').select('season_id'),
+        ])
+      const compCounts = new Map<string, number>()
+      for (const row of (cs ?? []) as any[]) {
+        compCounts.set(row.season_id, (compCounts.get(row.season_id) ?? 0) + 1)
+      }
+      const matchCounts = new Map<string, number>()
+      for (const row of (matches ?? []) as any[]) {
+        if (!row.season_id) continue
+        matchCounts.set(
+          row.season_id,
+          (matchCounts.get(row.season_id) ?? 0) + 1,
+        )
+      }
+      return ((seasons ?? []) as any[]).map((s): SeasonRow => ({
+        id: s.id,
+        label: s.label,
+        comps: compCounts.get(s.id) ?? 0,
+        matches: matchCounts.get(s.id) ?? 0,
+      }))
     },
   })
+
+  // Group seasons by decade (newest era first).
+  const grouped = useMemo(() => {
+    const m = new Map<number, SeasonRow[]>()
+    for (const s of data ?? []) {
+      const d = decadeOf(s.label)
+      const list = m.get(d) ?? []
+      list.push(s)
+      m.set(d, list)
+    }
+    return [...m.entries()].sort((a, b) => b[0] - a[0])
+  }, [data])
+
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-bold text-zinc-800">المواسم</h1>
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-xl font-bold text-ink">المواسم</h1>
+        <p className="text-sm text-ink-soft">
+          كل موسم في صفحة مستقلة، مع بطولاته ومبارياته
+        </p>
+      </div>
+
       {isLoading ? (
         <Spinner />
       ) : (
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {(data ?? []).map((s) => (
-            <li key={s.id}>
-              <Link
-                to={`/seasons/${s.id}`}
-                className="ltr-nums flex min-h-12 items-center justify-center rounded-lg border border-zinc-200 bg-white text-sm font-medium text-zinc-800 hover:border-brand-300"
-              >
-                {s.label}
-              </Link>
-            </li>
+        <div className="flex flex-col gap-8">
+          {grouped.map(([decade, seasons]) => (
+            <section key={decade}>
+              <div className="mb-3 flex items-center gap-3">
+                <h2 className="ltr-nums text-lg font-extrabold text-brand-700">
+                  {decade}s
+                </h2>
+                <span className="ltr-nums rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">
+                  {seasons.length} موسم
+                </span>
+                <span className="h-px flex-1 bg-line" />
+              </div>
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {seasons.map((s) => (
+                  <li key={s.id}>
+                    <Link
+                      to={`/seasons/${s.id}`}
+                      className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-white p-3 transition-colors hover:border-brand-500 hover:bg-brand-50/30"
+                    >
+                      <div>
+                        <p className="ltr-nums text-base font-extrabold text-ink group-hover:text-brand-700">
+                          {s.label}
+                        </p>
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-ink-soft">
+                          <span>
+                            <span className="ltr-nums font-semibold text-ink">
+                              {s.comps}
+                            </span>{' '}
+                            بطولة
+                          </span>
+                          <span>
+                            <span className="ltr-nums font-semibold text-ink">
+                              {s.matches}
+                            </span>{' '}
+                            مباراة
+                          </span>
+                        </div>
+                      </div>
+                      <span className="text-ink-soft group-hover:text-brand-500">
+                        ←
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   )
