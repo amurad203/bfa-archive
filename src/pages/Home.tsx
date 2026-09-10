@@ -61,7 +61,7 @@ export function Home() {
         supabase
           .from('matches')
           .select(
-            'id, match_date, status, home_score, away_score, home:home_team_id(name_ar, logo_url), away:away_team_id(name_ar, logo_url), cs:competition_season_id(competition:competition_id(name_ar))',
+            'id, match_date, status, home_score, away_score, home:home_team_id(name_ar, logo_url), away:away_team_id(name_ar, logo_url), cs:competition_season_id(competition:competition_id(name_ar, logo_url))',
           )
           .order('match_date', { ascending: false })
           .limit(6),
@@ -126,7 +126,14 @@ export function Home() {
                 className="group rounded-xl border border-line bg-white p-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-brand-300"
               >
                 <div className="mb-2 flex items-center justify-between text-[11px] text-ink-soft">
-                  <span>{m.cs?.competition?.name_ar ?? 'ودية'}</span>
+                  <span className="flex items-center gap-1.5">
+                    <Crest
+                      value={m.cs?.competition?.logo_url}
+                      name={m.cs?.competition?.name_ar ?? 'ودية'}
+                      size={16}
+                    />
+                    <span>{m.cs?.competition?.name_ar ?? 'ودية'}</span>
+                  </span>
                   <span className="ltr-nums">{m.match_date}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">

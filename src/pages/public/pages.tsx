@@ -257,16 +257,20 @@ function ClubScorersTab({ id }: { id: string }) {
     queryFn: async () => {
       const { data } = await supabase
         .from('goals')
-        .select('scorer_player_id, scorer:scorer_player_id(name_ar)')
+        .select('scorer_player_id, scorer:scorer_player_id(name_ar, photo_url)')
         .eq('team_id', id)
         .eq('is_own_goal', false)
         .is('deleted_at', null)
         .not('scorer_player_id', 'is', null)
-      const counts = new Map<string, { name: string; goals: number }>()
+      const counts = new Map<
+        string,
+        { name: string; photo: string | null; goals: number }
+      >()
       for (const g of (data ?? []) as any[]) {
         const pid = g.scorer_player_id as string
         const cur = counts.get(pid) ?? {
           name: g.scorer?.name_ar ?? '—',
+          photo: g.scorer?.photo_url ?? null,
           goals: 0,
         }
         cur.goals++
@@ -281,18 +285,21 @@ function ClubScorersTab({ id }: { id: string }) {
   if ((data ?? []).length === 0)
     return <EmptyState title="لا هدّافون موثّقون بعد" />
   return (
-    <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
       {(data ?? []).map((s, i) => (
         <li key={s.pid}>
           <Link
             to={`/players/${s.pid}`}
-            className="flex min-h-12 items-center justify-between px-4 text-sm hover:bg-zinc-50"
+            className="flex min-h-12 items-center justify-between gap-3 px-4 text-sm hover:bg-ground"
           >
-            <span className="text-zinc-800">
-              <span className="ltr-nums ms-2 text-zinc-400">{i + 1}.</span>
-              {s.name}
+            <span className="flex min-w-0 items-center gap-2 text-ink">
+              <span className="ltr-nums shrink-0 text-zinc-400">{i + 1}.</span>
+              <Crest value={s.photo} name={s.name} size={22} />
+              <span className="truncate">{s.name}</span>
             </span>
-            <span className="ltr-nums font-bold text-brand-700">{s.goals}</span>
+            <span className="ltr-nums shrink-0 rounded-md bg-brand-50 px-2 py-0.5 font-bold text-brand-700">
+              {s.goals}
+            </span>
           </Link>
         </li>
       ))}
@@ -585,7 +592,14 @@ function PlayerMatchesTab({ id }: { id: string }) {
               {a.match.match_date}
             </span>
             <span className="flex items-center justify-center gap-2 text-ink">
-              <span className="truncate">{a.match.home?.name_ar}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Crest
+                  value={a.match.home?.logo_url}
+                  name={a.match.home?.name_ar}
+                  size={20}
+                />
+                <span className="truncate">{a.match.home?.name_ar}</span>
+              </span>
               {a.match.status === 'played' ? (
                 <Score
                   home={a.match.home_score}
@@ -595,7 +609,14 @@ function PlayerMatchesTab({ id }: { id: string }) {
               ) : (
                 <span className="text-ink-soft">ضد</span>
               )}
-              <span className="truncate">{a.match.away?.name_ar}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{a.match.away?.name_ar}</span>
+                <Crest
+                  value={a.match.away?.logo_url}
+                  name={a.match.away?.name_ar}
+                  size={20}
+                />
+              </span>
             </span>
             <span className="shrink-0 text-[11px] text-ink-soft">
               {a.is_starter ? 'أساسي' : 'بديل'}
@@ -643,8 +664,20 @@ function PlayerGoalsTab({ id }: { id: string }) {
                 <span className="ms-1 text-[10px] text-ink-soft">(ج.ح)</span>
               )}
             </span>
-            <span className="truncate text-ink">
-              {g.match.home?.name_ar} × {g.match.away?.name_ar}
+            <span className="flex min-w-0 items-center gap-1.5 truncate text-ink">
+              <Crest
+                value={g.match.home?.logo_url}
+                name={g.match.home?.name_ar}
+                size={16}
+              />
+              <span className="truncate">{g.match.home?.name_ar}</span>
+              <span className="text-ink-soft">×</span>
+              <span className="truncate">{g.match.away?.name_ar}</span>
+              <Crest
+                value={g.match.away?.logo_url}
+                name={g.match.away?.name_ar}
+                size={16}
+              />
             </span>
             <span className="ltr-nums shrink-0 text-xs text-ink-soft">
               {g.match.match_date}

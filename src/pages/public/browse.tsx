@@ -391,7 +391,7 @@ export function SeasonDetail() {
           supabase
             .from('competition_seasons')
             .select(
-              'id, competition:competition_id(name_ar, competition_type, scope)',
+              'id, competition:competition_id(name_ar, competition_type, scope, logo_url)',
             )
             .eq('season_id', id!),
           supabase
@@ -426,12 +426,19 @@ export function SeasonDetail() {
             <li key={c.id}>
               <Link
                 to={`/competition-seasons/${c.id}`}
-                className="flex min-h-14 items-center justify-between rounded-lg border border-zinc-200 bg-white px-4 hover:border-brand-300"
+                className="flex min-h-14 items-center justify-between gap-3 rounded-lg border border-line bg-white px-4 hover:border-brand-500"
               >
-                <span className="font-medium text-zinc-800">
-                  {c.competition?.name_ar}
+                <span className="flex min-w-0 items-center gap-3">
+                  <Crest
+                    value={c.competition?.logo_url}
+                    name={c.competition?.name_ar}
+                    size={28}
+                  />
+                  <span className="truncate font-medium text-ink">
+                    {c.competition?.name_ar}
+                  </span>
                 </span>
-                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500">
+                <span className="shrink-0 rounded-full bg-ground px-2 py-0.5 text-xs text-ink-soft">
                   {compTypeLabels[c.competition?.competition_type] ?? ''}
                 </span>
               </Link>
@@ -466,7 +473,7 @@ export function CompetitionSeasonDetail() {
       const { data: cs } = await supabase
         .from('competition_seasons')
         .select(
-          'id, competition:competition_id(name_ar, competition_type), season:season_id(label)',
+          'id, competition:competition_id(name_ar, competition_type, logo_url), season:season_id(label)',
         )
         .eq('id', id!)
         .single()
@@ -530,15 +537,22 @@ export function CompetitionSeasonDetail() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-xl font-bold text-zinc-800">
-          {data.cs.competition?.name_ar}
-        </h1>
-        {data.cs.season && (
-          <p className="ltr-nums text-sm text-zinc-500">
-            موسم {data.cs.season.label}
-          </p>
-        )}
+      <div className="flex items-center gap-3">
+        <Crest
+          value={data.cs.competition?.logo_url}
+          name={data.cs.competition?.name_ar}
+          size={48}
+        />
+        <div>
+          <h1 className="text-xl font-bold text-ink">
+            {data.cs.competition?.name_ar}
+          </h1>
+          {data.cs.season && (
+            <p className="ltr-nums text-sm text-ink-soft">
+              موسم {data.cs.season.label}
+            </p>
+          )}
+        </div>
       </div>
 
       {isLeague && table.length > 0 && (
@@ -728,7 +742,7 @@ export function ExternalPage() {
       const { data, error } = await supabase
         .from('matches')
         .select(
-          `${matchSelect}, cs:competition_season_id(competition:competition_id(name_ar, scope))`,
+          `${matchSelect}, cs:competition_season_id(competition:competition_id(name_ar, scope, logo_url))`,
         )
         .order('match_date', { ascending: false })
         .limit(300)
@@ -779,7 +793,12 @@ export function ExternalPage() {
             <li key={m.id}>
               <Link to={`/matches/${m.id}`}>
                 <Card className="hover:border-brand-300">
-                  <p className="mb-1 text-xs text-zinc-500">
+                  <p className="mb-1 flex items-center gap-1.5 text-xs text-ink-soft">
+                    <Crest
+                      value={m.cs?.competition?.logo_url}
+                      name={m.cs?.competition?.name_ar}
+                      size={16}
+                    />
                     {m.cs?.competition?.name_ar}
                   </p>
                   <p className="text-sm text-zinc-800">

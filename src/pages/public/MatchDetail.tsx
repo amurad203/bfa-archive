@@ -30,7 +30,7 @@ export function MatchDetail() {
            verification_status,
            home:home_team_id(id, name_ar, logo_url), away:away_team_id(id, name_ar, logo_url),
            stadium:stadium_id(id, name_ar),
-           cs:competition_season_id(season:season_id(label), competition:competition_id(name_ar))`,
+           cs:competition_season_id(season:season_id(label), competition:competition_id(name_ar, logo_url))`,
         )
         .eq('id', id!)
         .single()
@@ -40,7 +40,7 @@ export function MatchDetail() {
         supabase
           .from('goals')
           .select(
-            'id, team_id, minute, is_own_goal, scorer:scorer_player_id(name_ar)',
+            'id, team_id, minute, is_own_goal, scorer:scorer_player_id(id, name_ar, photo_url)',
           )
           .eq('match_id', id!)
           .is('deleted_at', null)
@@ -48,14 +48,14 @@ export function MatchDetail() {
         supabase
           .from('appearances')
           .select(
-            'id, team_id, player_id, is_starter, shirt_number, position, player:player_id(name_ar)',
+            'id, team_id, player_id, is_starter, shirt_number, position, player:player_id(name_ar, photo_url)',
           )
           .eq('match_id', id!)
           .is('deleted_at', null),
         supabase
           .from('substitutions')
           .select(
-            'id, team_id, minute, out:player_out_id(name_ar), inp:player_in_id(name_ar)',
+            'id, team_id, minute, out:player_out_id(id, name_ar, photo_url), inp:player_in_id(id, name_ar, photo_url)',
           )
           .eq('match_id', id!)
           .is('deleted_at', null),
@@ -95,11 +95,18 @@ export function MatchDetail() {
           <EditLinkSolid to={`/admin/matches/${m.id}/edit`} label="تعديل" />
         </div>
         {m.cs?.competition && (
-          <p className="mb-2 text-center text-xs text-zinc-500">
-            {m.cs.competition.name_ar}
-            {m.cs.season ? ` · ${m.cs.season.label}` : ''}
-            {m.stage ? ` · ${m.stage}` : ''}
-          </p>
+          <div className="mb-2 flex items-center justify-center gap-2 text-center text-xs text-zinc-500">
+            <Crest
+              value={m.cs.competition.logo_url}
+              name={m.cs.competition.name_ar}
+              size={16}
+            />
+            <span>
+              {m.cs.competition.name_ar}
+              {m.cs.season ? ` · ${m.cs.season.label}` : ''}
+              {m.stage ? ` · ${m.stage}` : ''}
+            </span>
+          </div>
         )}
         <div className="flex items-center justify-around gap-4">
           <TeamName
@@ -215,9 +222,41 @@ export function MatchDetail() {
                 <span className="ltr-nums w-10 text-zinc-400">
                   {s.minute != null ? `'${s.minute}` : '—'}
                 </span>
-                <span className="text-green-700">{s.inp?.name_ar ?? '—'}</span>
+                <Crest
+                  value={s.inp?.photo_url}
+                  name={s.inp?.name_ar}
+                  size={20}
+                />
+                <span className="text-green-700">
+                  {s.inp?.id ? (
+                    <Link
+                      to={`/players/${s.inp.id}`}
+                      className="hover:underline"
+                    >
+                      {s.inp?.name_ar ?? '—'}
+                    </Link>
+                  ) : (
+                    (s.inp?.name_ar ?? '—')
+                  )}
+                </span>
                 <span className="text-zinc-400">↔</span>
-                <span className="text-red-700">{s.out?.name_ar ?? '—'}</span>
+                <Crest
+                  value={s.out?.photo_url}
+                  name={s.out?.name_ar}
+                  size={20}
+                />
+                <span className="text-red-700">
+                  {s.out?.id ? (
+                    <Link
+                      to={`/players/${s.out.id}`}
+                      className="hover:underline"
+                    >
+                      {s.out?.name_ar ?? '—'}
+                    </Link>
+                  ) : (
+                    (s.out?.name_ar ?? '—')
+                  )}
+                </span>
               </li>
             ))}
           </ul>
@@ -278,8 +317,22 @@ function GoalColumn({
               <span className="ltr-nums shrink-0 rounded-md bg-white px-1.5 py-0.5 text-xs font-bold text-brand-700">
                 {g.minute != null ? `${g.minute}'` : '—'}
               </span>
+              <Crest
+                value={g.scorer?.photo_url}
+                name={g.scorer?.name_ar ?? '?'}
+                size={20}
+              />
               <span className="min-w-0 flex-1 truncate text-ink">
-                {g.scorer?.name_ar ?? 'غير معروف'}
+                {g.scorer?.id ? (
+                  <Link
+                    to={`/players/${g.scorer.id}`}
+                    className="hover:text-brand-700"
+                  >
+                    {g.scorer?.name_ar ?? 'غير معروف'}
+                  </Link>
+                ) : (
+                  (g.scorer?.name_ar ?? 'غير معروف')
+                )}
                 {g.is_own_goal && (
                   <span className="ms-1 text-[10px] text-red-500">(عكسي)</span>
                 )}
@@ -327,6 +380,11 @@ function LineupCard({ title, apps }: { title?: string; apps: any[] }) {
                 {a.shirt_number}
               </span>
             )}
+            <Crest
+              value={a.player?.photo_url}
+              name={a.player?.name_ar}
+              size={22}
+            />
             <Link
               to={`/players/${a.player_id}`}
               className="text-zinc-800 hover:text-brand-700"
@@ -344,7 +402,12 @@ function LineupCard({ title, apps }: { title?: string; apps: any[] }) {
           <p className="mt-2 mb-1 text-xs font-medium text-zinc-400">البدلاء</p>
           <ul className="flex flex-col gap-1 text-sm text-zinc-600">
             {subs.map((a) => (
-              <li key={a.id}>
+              <li key={a.id} className="flex items-center gap-2">
+                <Crest
+                  value={a.player?.photo_url}
+                  name={a.player?.name_ar}
+                  size={20}
+                />
                 <Link
                   to={`/players/${a.player_id}`}
                   className="hover:text-brand-700"

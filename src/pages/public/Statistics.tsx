@@ -2,11 +2,13 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { Card, EmptyState, Spinner } from '@/components/ui'
+import { Crest } from '@/components/Crest'
 
 interface Row {
   id: string
   name: string
   value: number
+  photo?: string | null
 }
 
 function Leaderboard({
@@ -22,29 +24,35 @@ function Leaderboard({
 }) {
   return (
     <Card>
-      <h2 className="mb-3 font-bold text-zinc-700">{title}</h2>
+      <h2 className="mb-3 font-bold text-ink">{title}</h2>
       {rows.length === 0 ? (
-        <p className="text-xs text-zinc-400">لا بيانات بعد.</p>
+        <p className="text-xs text-ink-soft">لا بيانات بعد.</p>
       ) : (
         <ol className="flex flex-col gap-1 text-sm">
           {rows.map((r, i) => (
-            <li key={r.id} className="flex items-center justify-between">
-              <span className="text-zinc-800">
-                <span className="ltr-nums ms-2 text-zinc-400">{i + 1}.</span>
+            <li
+              key={r.id}
+              className="flex items-center justify-between gap-3 rounded-md px-1 py-1 hover:bg-ground"
+            >
+              <span className="flex min-w-0 items-center gap-2 text-ink">
+                <span className="ltr-nums w-5 shrink-0 text-center text-zinc-400">
+                  {i + 1}
+                </span>
+                <Crest value={r.photo} name={r.name} size={22} />
                 {hrefBase ? (
                   <Link
                     to={`${hrefBase}/${r.id}`}
-                    className="hover:text-brand-700"
+                    className="truncate hover:text-brand-700"
                   >
                     {r.name}
                   </Link>
                 ) : (
-                  r.name
+                  <span className="truncate">{r.name}</span>
                 )}
               </span>
-              <span className="ltr-nums font-bold text-brand-700">
+              <span className="ltr-nums shrink-0 rounded-md bg-brand-50 px-2 py-0.5 font-bold text-brand-700">
                 {r.value}
-                <span className="ms-1 text-xs font-normal text-zinc-400">
+                <span className="ms-1 text-[10px] font-normal text-ink-soft">
                   {unit}
                 </span>
               </span>
@@ -73,13 +81,19 @@ export function StatisticsCenter() {
             .eq('is_own_goal', false)
             .is('deleted_at', null)
             .not('scorer_player_id', 'is', null),
-          supabase.from('players').select('id, name_ar'),
+          supabase.from('players').select('id, name_ar, photo_url'),
           supabase.from('v_coach_stats').select('coach_id, matches'),
-          supabase.from('coaches').select('id, name_ar'),
+          supabase.from('coaches').select('id, name_ar, photo_url'),
         ])
 
-      const playerNames = new Map(
-        ((playersRes.data ?? []) as any[]).map((p) => [p.id, p.name_ar]),
+      const playerInfo = new Map<
+        string,
+        { name: string; photo: string | null }
+      >(
+        ((playersRes.data ?? []) as any[]).map((p) => [
+          p.id,
+          { name: p.name_ar, photo: p.photo_url ?? null },
+        ]),
       )
       const agg = new Map<
         string,
@@ -105,11 +119,15 @@ export function StatisticsCenter() {
         pick: (v: { goals: number; apps: number; minutes: number }) => number,
       ): Row[] =>
         [...agg.entries()]
-          .map(([id, v]) => ({
-            id,
-            name: playerNames.get(id) ?? '—',
-            value: pick(v),
-          }))
+          .map(([id, v]) => {
+            const info = playerInfo.get(id)
+            return {
+              id,
+              name: info?.name ?? '—',
+              photo: info?.photo ?? null,
+              value: pick(v),
+            }
+          })
           .filter((r) => r.value > 0)
           .sort((a, b) => b.value - a.value)
           .slice(0, 20)
@@ -118,6 +136,12 @@ export function StatisticsCenter() {
       const apps = board((v) => v.apps)
       const minutes = board((v) => v.minutes)
 
+      const coachInfo = new Map<string, { name: string; photo: string | null }>(
+        ((coachesRes.data ?? []) as any[]).map((c) => [
+          c.id,
+          { name: c.name_ar, photo: c.photo_url ?? null },
+        ]),
+      )
       const coachNames = new Map(
         ((coachesRes.data ?? []) as any[]).map((c) => [c.id, c.name_ar]),
       )
@@ -129,7 +153,15 @@ export function StatisticsCenter() {
         )
       }
       const coaches: Row[] = [...coachMatches.entries()]
-        .map(([id, value]) => ({ id, name: coachNames.get(id) ?? '—', value }))
+        .map(([id, value]) => {
+          const info = coachInfo.get(id)
+          return {
+            id,
+            name: info?.name ?? coachNames.get(id) ?? '—',
+            photo: info?.photo ?? null,
+            value,
+          }
+        })
         .sort((a, b) => b.value - a.value)
         .slice(0, 20)
 
@@ -178,6 +210,7 @@ export function StatisticsCenter() {
             title="المدربون الأكثر مباريات"
             rows={data!.coaches}
             unit="مباراة"
+            hrefBase="/coaches"
           />
           <Card>
             <h2 className="mb-3 font-bold text-zinc-700">المواجهات المباشرة</h2>
