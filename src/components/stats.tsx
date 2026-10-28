@@ -7,6 +7,7 @@ import { EmptyState } from './ui'
 import {
   competitionLabel,
   pct,
+  recordOf,
   resultFor,
   signed,
   type MatchRow,
@@ -343,5 +344,67 @@ export function BreakdownTable({
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** W/D/L per competition with a totals row. */
+export function CompetitionBreakdown({
+  matches,
+  teamOf,
+}: {
+  matches: MatchRow[]
+  teamOf: (m: MatchRow) => string | null
+}) {
+  const groups = new Map<string, { label: React.ReactNode; list: MatchRow[] }>()
+  for (const m of matches) {
+    const key = m.cs?.competition?.id ?? 'friendly'
+    const g = groups.get(key) ?? {
+      label: m.cs?.competition?.name_ar ?? 'مباريات ودية',
+      list: [],
+    }
+    g.list.push(m)
+    groups.set(key, g)
+  }
+  const rows = [...groups.entries()]
+    .map(([key, g]) => ({ key, g, r: recordOf(g.list, teamOf) }))
+    .sort((a, b) => b.r.played - a.r.played)
+  return (
+    <BreakdownTable
+      head={['البطولة', 'لعب', 'فاز', 'تعادل', 'خسر', 'له', 'عليه', 'الفارق']}
+      rows={[
+        ...rows.map(({ key, g, r }) => ({
+          key,
+          cells: [
+            <span key="n" className="text-ink">
+              {g.label}
+            </span>,
+            r.played,
+            r.w,
+            r.d,
+            r.l,
+            r.gf,
+            r.ga,
+            signed(r.gf - r.ga),
+          ],
+        })),
+        (() => {
+          const t = recordOf(matches, teamOf)
+          return {
+            key: '__total',
+            total: true,
+            cells: [
+              'المجموع',
+              t.played,
+              t.w,
+              t.d,
+              t.l,
+              t.gf,
+              t.ga,
+              signed(t.gf - t.ga),
+            ],
+          }
+        })(),
+      ]}
+    />
   )
 }

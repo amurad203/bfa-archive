@@ -33,6 +33,7 @@ function BackBar() {
 const nav = [
   { to: '/', label: 'الرئيسية', end: true },
   { to: '/seasons', label: 'المواسم' },
+  { to: '/competitions', label: 'البطولات' },
   { to: '/clubs', label: 'الأندية' },
   { to: '/national-teams', label: 'المنتخبات' },
   { to: '/players', label: 'اللاعبون' },

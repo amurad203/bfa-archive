@@ -5,11 +5,11 @@ import { supabase } from './supabase'
 /** Columns every stats page selects for a match (embed as `match:match_id(...)`). */
 export const MATCH_COLS = `id, match_date, kickoff_time, status, stage, deleted_at,
   home_team_id, away_team_id, home_score, away_score, home_pens, away_pens,
-  attendance, stadium_id, home_coach_id, away_coach_id,
+  attendance, is_neutral_venue, stadium_id, home_coach_id, away_coach_id,
   home:home_team_id(id, name_ar, logo_url, team_type),
   away:away_team_id(id, name_ar, logo_url, team_type),
   season:season_id(label),
-  cs:competition_season_id(id, competition:competition_id(id, name_ar, logo_url), season:season_id(label))`
+  cs:competition_season_id(id, competition:competition_id(id, name_ar, logo_url, competition_type), season:season_id(label))`
 
 export interface MatchRow {
   id: string
@@ -25,6 +25,7 @@ export interface MatchRow {
   home_pens: number | null
   away_pens: number | null
   attendance: number | null
+  is_neutral_venue?: boolean
   stadium_id: string | null
   home_coach_id: string | null
   away_coach_id: string | null
@@ -33,7 +34,12 @@ export interface MatchRow {
   season: { label: string } | null
   cs: {
     id: string
-    competition: { id: string; name_ar: string; logo_url: string | null } | null
+    competition: {
+      id: string
+      name_ar: string
+      logo_url: string | null
+      competition_type?: string
+    } | null
     season: { label: string } | null
   } | null
 }

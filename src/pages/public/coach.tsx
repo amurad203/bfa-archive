@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useTeams } from '@/lib/refData'
+import { coachSpells, loadTeamMatches } from '@/lib/teamData'
 import {
   MATCH_COLS,
   byDateAsc,
@@ -25,6 +26,7 @@ import { Crest } from '@/components/Crest'
 import { Tabs } from '@/components/Tabs'
 import {
   BreakdownTable,
+  CompetitionBreakdown,
   MatchList,
   RecordBar,
   Section,
@@ -32,52 +34,6 @@ import {
   TileGrid,
 } from '@/components/stats'
 import { PublicList } from './pages'
-
-interface CoachRef {
-  id: string
-  name_ar: string
-  photo_url: string | null
-  country: { name_ar: string; flag_emoji: string | null } | null
-}
-type TeamMatch = MatchRow & {
-  home_coach: CoachRef | null
-  away_coach: CoachRef | null
-}
-
-const COACH_EMBED =
-  'id, name_ar, photo_url, country:nationality_country_code(name_ar, flag_emoji)'
-const TEAM_MATCH_COLS = `${MATCH_COLS},
-  home_coach:home_coach_id(${COACH_EMBED}), away_coach:away_coach_id(${COACH_EMBED})`
-
-interface Spell {
-  coach: CoachRef
-  teamId: string
-  matches: TeamMatch[] // ascending
-}
-
-/** Consecutive runs of the same coach across a team's matches, oldest first. */
-function coachSpells(teamMatches: TeamMatch[], teamId: string): Spell[] {
-  const spells: Spell[] = []
-  for (const m of [...teamMatches].sort(byDateAsc)) {
-    const coach = m.home_team_id === teamId ? m.home_coach : m.away_coach
-    if (!coach) continue
-    const cur = spells[spells.length - 1]
-    if (cur && cur.coach.id === coach.id) cur.matches.push(m)
-    else spells.push({ coach, teamId, matches: [m] })
-  }
-  return spells
-}
-
-async function loadTeamMatches(teamId: string) {
-  const rows = await fetchAll<TeamMatch>(() =>
-    supabase
-      .from('matches')
-      .select(TEAM_MATCH_COLS)
-      .or(`home_team_id.eq.${teamId},away_team_id.eq.${teamId}`)
-      .is('deleted_at', null),
-  )
-  return rows
-}
 
 /** "Opponent (gf - ga) year" from the team's side; a link unless nested. */
 function matchBrief(m: MatchRow, teamId: string, asLink = true) {
@@ -137,7 +93,8 @@ export function CoachesPage() {
   )
 }
 
-function CoachTimeline() {
+/** Numbered coach spells for a team. With `fixedTeam` the picker is hidden. */
+export function CoachTimeline({ fixedTeam }: { fixedTeam?: string } = {}) {
   const teams = useTeams()
   const [params, setParams] = useSearchParams()
   const defaultTeam = useMemo(
@@ -150,7 +107,7 @@ function CoachTimeline() {
       )?.id ?? teams.data?.[0]?.id,
     [teams.data],
   )
-  const teamId = params.get('team') ?? defaultTeam ?? ''
+  const teamId = fixedTeam ?? params.get('team') ?? defaultTeam ?? ''
   const { data, isLoading } = useQuery({
     queryKey: ['coach-timeline', teamId],
     enabled: !!teamId,
@@ -171,27 +128,29 @@ function CoachTimeline() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Select
-        value={teamId}
-        onChange={(e) => setParams({ team: e.target.value })}
-        className="sm:w-72"
-        aria-label="الفريق"
-      >
-        <optgroup label="المنتخبات">
-          {national.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name_ar}
-            </option>
-          ))}
-        </optgroup>
-        <optgroup label="الأندية">
-          {clubs.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name_ar}
-            </option>
-          ))}
-        </optgroup>
-      </Select>
+      {!fixedTeam && (
+        <Select
+          value={teamId}
+          onChange={(e) => setParams({ team: e.target.value })}
+          className="sm:w-72"
+          aria-label="الفريق"
+        >
+          <optgroup label="المنتخبات">
+            {national.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name_ar}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="الأندية">
+            {clubs.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name_ar}
+              </option>
+            ))}
+          </optgroup>
+        </Select>
+      )}
       {isLoading || teams.isLoading ? (
         <Spinner />
       ) : spells.length === 0 ? (
@@ -590,67 +549,6 @@ function FirstLast({
         <span className="ltr-nums">{m.match_date}</span> · {competitionLabel(m)}
       </p>
     </Link>
-  )
-}
-
-export function CompetitionBreakdown({
-  matches,
-  teamOf,
-}: {
-  matches: MatchRow[]
-  teamOf: (m: MatchRow) => string | null
-}) {
-  const groups = new Map<string, { label: React.ReactNode; list: MatchRow[] }>()
-  for (const m of matches) {
-    const key = m.cs?.competition?.id ?? 'friendly'
-    const g = groups.get(key) ?? {
-      label: m.cs?.competition?.name_ar ?? 'مباريات ودية',
-      list: [],
-    }
-    g.list.push(m)
-    groups.set(key, g)
-  }
-  const rows = [...groups.entries()]
-    .map(([key, g]) => ({ key, g, r: recordOf(g.list, teamOf) }))
-    .sort((a, b) => b.r.played - a.r.played)
-  return (
-    <BreakdownTable
-      head={['البطولة', 'لعب', 'فاز', 'تعادل', 'خسر', 'له', 'عليه', 'الفارق']}
-      rows={[
-        ...rows.map(({ key, g, r }) => ({
-          key,
-          cells: [
-            <span key="n" className="text-ink">
-              {g.label}
-            </span>,
-            r.played,
-            r.w,
-            r.d,
-            r.l,
-            r.gf,
-            r.ga,
-            signed(r.gf - r.ga),
-          ],
-        })),
-        (() => {
-          const t = recordOf(matches, teamOf)
-          return {
-            key: '__total',
-            total: true,
-            cells: [
-              'المجموع',
-              t.played,
-              t.w,
-              t.d,
-              t.l,
-              t.gf,
-              t.ga,
-              signed(t.gf - t.ga),
-            ],
-          }
-        })(),
-      ]}
-    />
   )
 }
 

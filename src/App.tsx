@@ -12,12 +12,17 @@ import { StatisticsCenter } from '@/pages/public/Statistics'
 import {
   SeasonsPage,
   SeasonDetail,
-  CompetitionSeasonDetail,
   SourcesPage,
   ExternalPage,
   StadiumsPage,
 } from '@/pages/public/browse'
-import { ClubsPage, ClubDetail, NationalTeamsPage } from '@/pages/public/pages'
+import { ClubsPage, NationalTeamsPage } from '@/pages/public/pages'
+import { TeamDetail } from '@/pages/public/team'
+import {
+  CompetitionsPage,
+  CompetitionDetail,
+  CompetitionSeasonDetail,
+} from '@/pages/public/tournament'
 import { PlayerDetail } from '@/pages/public/player'
 import { PlayersPage } from '@/pages/public/playersIndex'
 import { CoachesPage, CoachDetail } from '@/pages/public/coach'
@@ -67,9 +72,11 @@ export default function App() {
             <Route index element={<Home />} />
             <Route path="search" element={<SearchPage />} />
             <Route path="clubs" element={<ClubsPage />} />
-            <Route path="clubs/:id" element={<ClubDetail />} />
+            <Route path="clubs/:id" element={<TeamDetail />} />
             <Route path="national-teams" element={<NationalTeamsPage />} />
             <Route path="seasons" element={<SeasonsPage />} />
+            <Route path="competitions" element={<CompetitionsPage />} />
+            <Route path="competitions/:id" element={<CompetitionDetail />} />
             <Route path="seasons/:id" element={<SeasonDetail />} />
             <Route
               path="competition-seasons/:id"
