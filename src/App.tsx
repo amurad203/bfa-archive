@@ -15,20 +15,19 @@ import {
   CompetitionSeasonDetail,
   SourcesPage,
   ExternalPage,
-  CoachesPage,
-  CoachDetail,
-  RefereesPage,
-  RefereeDetail,
   StadiumsPage,
-  StadiumDetail,
 } from '@/pages/public/browse'
+import { ClubsPage, ClubDetail, NationalTeamsPage } from '@/pages/public/pages'
+import { PlayerDetail } from '@/pages/public/player'
+import { PlayersPage } from '@/pages/public/playersIndex'
+import { CoachesPage, CoachDetail } from '@/pages/public/coach'
+import { RefereesPage, RefereeDetail } from '@/pages/public/referee'
 import {
-  ClubsPage,
-  ClubDetail,
-  PlayersPage,
-  PlayerDetail,
-  NationalTeamsPage,
-} from '@/pages/public/pages'
+  StadiumDetail,
+  CityDetail,
+  CountryDetail,
+  CountriesPage,
+} from '@/pages/public/venue'
 import { NotFound } from '@/pages/NotFound'
 import { Dashboard } from '@/pages/admin/Dashboard'
 import { TeamsList } from '@/pages/admin/TeamsList'
@@ -86,6 +85,9 @@ export default function App() {
             <Route path="referees/:id" element={<RefereeDetail />} />
             <Route path="stadiums" element={<StadiumsPage />} />
             <Route path="stadiums/:id" element={<StadiumDetail />} />
+            <Route path="cities/:name" element={<CityDetail />} />
+            <Route path="countries" element={<CountriesPage />} />
+            <Route path="countries/:code" element={<CountryDetail />} />
             <Route path="players" element={<PlayersPage />} />
             <Route path="players/:id" element={<PlayerDetail />} />
             <Route path="matches/:id" element={<MatchDetail />} />

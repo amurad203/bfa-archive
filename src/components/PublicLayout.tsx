@@ -1,4 +1,10 @@
-import { NavLink, Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
+import {
+  NavLink,
+  Link,
+  Outlet,
+  useNavigate,
+  useLocation,
+} from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import { LiveSearch } from './LiveSearch'
 
@@ -30,7 +36,10 @@ const nav = [
   { to: '/clubs', label: 'الأندية' },
   { to: '/national-teams', label: 'المنتخبات' },
   { to: '/players', label: 'اللاعبون' },
+  { to: '/coaches', label: 'المدربون' },
+  { to: '/referees', label: 'الحكام' },
   { to: '/stadiums', label: 'الملاعب' },
+  { to: '/countries', label: 'الدول' },
   { to: '/head-to-head', label: 'المواجهات' },
   { to: '/statistics', label: 'الإحصائيات' },
 ]
