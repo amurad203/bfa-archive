@@ -10,17 +10,19 @@ const dupeTable: Partial<Record<QuickEntity, string>> = {
   team: 'teams',
   player: 'players',
   coach: 'coaches',
+  referee: 'referees',
   stadium: 'stadiums',
   competition: 'competitions',
 }
 
 export type QuickEntity =
-  'team' | 'player' | 'coach' | 'stadium' | 'competition' | 'source'
+  'team' | 'player' | 'coach' | 'referee' | 'stadium' | 'competition' | 'source'
 
 const titles: Record<QuickEntity, string> = {
   team: 'إضافة فريق',
   player: 'إضافة لاعب',
   coach: 'إضافة مدرب',
+  referee: 'إضافة حكم',
   stadium: 'إضافة ملعب',
   competition: 'إضافة بطولة',
   source: 'إضافة مصدر',
@@ -31,6 +33,7 @@ const refKey: Record<QuickEntity, string> = {
   team: 'teams',
   player: 'players',
   coach: 'coaches',
+  referee: 'referees',
   stadium: 'stadiums',
   competition: 'competitions',
   source: 'sources',
@@ -97,6 +100,14 @@ export function QuickCreateModal({
       } else if (entity === 'coach') {
         const { data, error } = await supabase
           .from('coaches')
+          .insert({ name_ar: nameAr.trim(), nationality_country_code: country })
+          .select('id')
+          .single()
+        if (error) throw error
+        row = data
+      } else if (entity === 'referee') {
+        const { data, error } = await supabase
+          .from('referees')
           .insert({ name_ar: nameAr.trim(), nationality_country_code: country })
           .select('id')
           .single()

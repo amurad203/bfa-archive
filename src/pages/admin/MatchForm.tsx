@@ -7,6 +7,7 @@ import {
   useCompetitions,
   usePlayers,
   useSeasons,
+  useReferees,
   useSources,
   useStadiums,
   useTeams,
@@ -38,6 +39,7 @@ interface GoalSlot {
   minute: string
   minuteUnknown: boolean
   isOwnGoal: boolean
+  isPenalty: boolean
 }
 
 interface LineupPlayer {
@@ -46,13 +48,47 @@ interface LineupPlayer {
   shirt: string
   position: string
   isStarter: boolean
+  isCaptain: boolean
   minuteIn: string
   minuteOut: string
   minuteUnknown: boolean
   yellow: string
-  red: string
+  yellow2: string // second yellow (implies a sending-off)
+  red: string // direct red
   subForId: string | null // for a substitute: the starter they replaced
 }
+
+interface ShootoutKick {
+  key: string
+  side: Side
+  playerId: string | null
+  scored: boolean
+}
+
+interface MissedPen {
+  key: string
+  side: Side
+  playerId: string | null
+  minute: string
+  outcome: string
+}
+
+type OfficialRole = 'referee' | 'assistant_1' | 'assistant_2' | 'fourth' | 'var'
+type Officials = Record<OfficialRole, string | null>
+const OFFICIAL_ROLES: { role: OfficialRole; label: string }[] = [
+  { role: 'referee', label: 'حكم الساحة' },
+  { role: 'assistant_1', label: 'المساعد الأول' },
+  { role: 'assistant_2', label: 'المساعد الثاني' },
+  { role: 'fourth', label: 'الحكم الرابع' },
+  { role: 'var', label: 'حكم الفيديو (VAR)' },
+]
+const emptyOfficials = (): Officials => ({
+  referee: null,
+  assistant_1: null,
+  assistant_2: null,
+  fourth: null,
+  var: null,
+})
 interface Lineup {
   home: LineupPlayer[]
   away: LineupPlayer[]
@@ -79,6 +115,9 @@ type QuickTarget =
     }
   | { kind: 'goal_scorer'; slotKey: string }
   | { kind: 'lineup_player'; side: Side; rowKey: string }
+  | { kind: 'official'; role: OfficialRole }
+  | { kind: 'shootout_player'; rowKey: string }
+  | { kind: 'missed_pen_player'; rowKey: string }
 
 const draftKeyFor = (userId: string) => `match_draft_${userId}`
 
@@ -133,6 +172,7 @@ export function MatchForm() {
   const competitions = useCompetitions()
   const seasons = useSeasons()
   const sources = useSources()
+  const referees = useReferees()
 
   // ---- form state ----
   const [section, setSection] = useState<Section>('local')
@@ -160,6 +200,15 @@ export function MatchForm() {
   const [extraTime, setExtraTime] = useState(false)
   const [homePens, setHomePens] = useState('')
   const [awayPens, setAwayPens] = useState('')
+  const [homeHt, setHomeHt] = useState('')
+  const [awayHt, setAwayHt] = useState('')
+  const [attendance, setAttendance] = useState('')
+  const [officials, setOfficials] = useState<Officials>(emptyOfficials)
+  // Free-text referee from records entered before referees were entities;
+  // carried through on save so it isn't lost.
+  const [legacyReferee, setLegacyReferee] = useState<string | null>(null)
+  const [shootout, setShootout] = useState<ShootoutKick[]>([])
+  const [missedPens, setMissedPens] = useState<MissedPen[]>([])
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const [quick, setQuick] = useState<{
@@ -198,6 +247,13 @@ export function MatchForm() {
     setExtraTime(false)
     setHomePens('')
     setAwayPens('')
+    setHomeHt('')
+    setAwayHt('')
+    setAttendance('')
+    setOfficials(emptyOfficials())
+    setLegacyReferee(null)
+    setShootout([])
+    setMissedPens([])
     setLastSavedAt(null)
   }
 
@@ -266,6 +322,30 @@ export function MatchForm() {
       })),
     [stadiums.data],
   )
+  const refereeOptions: ComboOption[] = useMemo(
+    () =>
+      (referees.data ?? []).map((r) => ({
+        id: r.id,
+        label: r.name_ar,
+        sublabel: r.name_en,
+        group: (!r.country_code || r.country_code === 'BH'
+          ? 'bh'
+          : 'foreign') as 'bh' | 'foreign',
+      })),
+    [referees.data],
+  )
+  // Players picked in a side's lineup, so shootout / missed-penalty pickers
+  // offer that team's squad first. Falls back to everyone when no lineup.
+  const sideOptions = useMemo(() => {
+    const forSide = (side: Side): ComboOption[] => {
+      const ids = new Set(
+        lineup[side].map((r) => r.playerId).filter(Boolean) as string[],
+      )
+      if (ids.size === 0) return playerOptions
+      return playerOptions.filter((o) => ids.has(o.id))
+    }
+    return { home: forSide('home'), away: forSide('away') }
+  }, [lineup, playerOptions])
   const sourceOptions: ComboOption[] = useMemo(
     () => (sources.data ?? []).map((s) => ({ id: s.id, label: s.title })),
     [sources.data],
@@ -331,14 +411,38 @@ export function MatchForm() {
       )
       setHomePens(m.home_pens?.toString() ?? '')
       setAwayPens(m.away_pens?.toString() ?? '')
+      setHomeHt(m.home_score_ht?.toString() ?? '')
+      setAwayHt(m.away_score_ht?.toString() ?? '')
+      setAttendance(m.attendance?.toString() ?? '')
+      setLegacyReferee(m.referee_name ?? null)
+
+      // Section: national team if either side is one, otherwise by the
+      // competition's scope (local vs external), otherwise friendly.
+      const { data: sideTeams } = await supabase
+        .from('teams')
+        .select('id, team_type, age_category')
+        .in('id', [m.home_team_id, m.away_team_id])
+      const national = (sideTeams ?? []).find(
+        (t) => t.team_type === 'national_team',
+      )
+      let compScope: string | null = null
       if (m.competition_season_id) {
         const { data: cs } = await supabase
           .from('competition_seasons')
-          .select('competition_id')
+          .select('competition_id, competition:competition_id(scope)')
           .eq('id', m.competition_season_id)
           .single()
-        if (active && cs) setCompetitionId(cs.competition_id)
-        setSection('local')
+        if (active && cs) {
+          setCompetitionId(cs.competition_id)
+          compScope = (cs.competition as any)?.scope ?? null
+        }
+      }
+      if (!active) return
+      if (national) {
+        setSection('national_team')
+        setNationalCategory(national.age_category ?? 'senior')
+      } else if (m.competition_season_id) {
+        setSection(compScope && compScope !== 'local' ? 'external' : 'local')
       } else {
         setSection('friendly')
       }
@@ -350,47 +454,98 @@ export function MatchForm() {
           minute: g.minute?.toString() ?? '',
           minuteUnknown: g.minute == null,
           isOwnGoal: g.is_own_goal,
+          isPenalty: g.is_penalty,
         })),
       )
 
-      // Lineup + subs + sources, so an edit-save doesn't wipe existing children.
-      const [{ data: apps }, { data: subsData }, { data: links }] =
-        await Promise.all([
-          supabase
-            .from('appearances')
-            .select('*')
-            .eq('match_id', id!)
-            .is('deleted_at', null),
-          supabase
-            .from('substitutions')
-            .select('*')
-            .eq('match_id', id!)
-            .is('deleted_at', null),
-          supabase
-            .from('source_links')
-            .select('*')
-            .eq('entity_type', 'match')
-            .eq('entity_id', id!),
-        ])
+      // Children, so an edit-save doesn't wipe them.
+      const [
+        { data: apps },
+        { data: subsData },
+        { data: links },
+        { data: offs },
+        { data: kicks },
+        { data: missed },
+      ] = await Promise.all([
+        supabase
+          .from('appearances')
+          .select('*')
+          .eq('match_id', id!)
+          .is('deleted_at', null),
+        supabase
+          .from('substitutions')
+          .select('*')
+          .eq('match_id', id!)
+          .is('deleted_at', null),
+        supabase
+          .from('source_links')
+          .select('*')
+          .eq('entity_type', 'match')
+          .eq('entity_id', id!),
+        supabase
+          .from('match_officials')
+          .select('role, referee_id')
+          .eq('match_id', id!),
+        supabase
+          .from('shootout_kicks')
+          .select('*')
+          .eq('match_id', id!)
+          .order('kick_order'),
+        supabase
+          .from('missed_penalties')
+          .select('*')
+          .eq('match_id', id!)
+          .order('minute', { nullsFirst: false }),
+      ])
       if (!active) return
+      const offsMap = emptyOfficials()
+      for (const o of offs ?? []) {
+        if (o.role in offsMap) offsMap[o.role as OfficialRole] = o.referee_id
+      }
+      setOfficials(offsMap)
+      setShootout(
+        (kicks ?? []).map((k) => ({
+          key: `db-${k.id}`,
+          side: k.team_id === m.home_team_id ? 'home' : 'away',
+          playerId: k.player_id,
+          scored: k.scored,
+        })),
+      )
+      setMissedPens(
+        (missed ?? []).map((p) => ({
+          key: `db-${p.id}`,
+          side: p.team_id === m.home_team_id ? 'home' : 'away',
+          playerId: p.player_id,
+          minute: p.minute?.toString() ?? '',
+          outcome: p.outcome ?? '',
+        })),
+      )
       const subForByPlayerIn = new Map<string, string>()
       for (const s of subsData ?? []) {
         if (s.player_in_id)
           subForByPlayerIn.set(s.player_in_id, s.player_out_id)
       }
-      const toRow = (a: Record<string, unknown>): LineupPlayer => ({
-        key: `db-${a.id}`,
-        playerId: a.player_id as string,
-        shirt: (a.shirt_number as number | null)?.toString() ?? '',
-        position: (a.position as string | null) ?? '',
-        isStarter: a.is_starter as boolean,
-        minuteIn: (a.minute_in as number | null)?.toString() ?? '',
-        minuteOut: (a.minute_out as number | null)?.toString() ?? '',
-        minuteUnknown: a.participated_minute_unknown as boolean,
-        yellow: (a.yellow_card_minute as number | null)?.toString() ?? '',
-        red: (a.red_card_minute as number | null)?.toString() ?? '',
-        subForId: subForByPlayerIn.get(a.player_id as string) ?? null,
-      })
+      const toRow = (a: Record<string, unknown>): LineupPlayer => {
+        const y2 = a.second_yellow_minute as number | null
+        const red = a.red_card_minute as number | null
+        return {
+          key: `db-${a.id}`,
+          playerId: a.player_id as string,
+          shirt: (a.shirt_number as number | null)?.toString() ?? '',
+          position: (a.position as string | null) ?? '',
+          isStarter: a.is_starter as boolean,
+          isCaptain: Boolean(a.is_captain),
+          minuteIn: (a.minute_in as number | null)?.toString() ?? '',
+          minuteOut: (a.minute_out as number | null)?.toString() ?? '',
+          minuteUnknown: a.participated_minute_unknown as boolean,
+          yellow: (a.yellow_card_minute as number | null)?.toString() ?? '',
+          yellow2: y2?.toString() ?? '',
+          // A second-yellow sending-off is stored with red = second yellow;
+          // only show the red chip for a direct red.
+          red: red != null && red !== y2 ? red.toString() : '',
+          subForId: subForByPlayerIn.get(a.player_id as string) ?? null,
+        }
+      }
       setLineup({
         home: (apps ?? [])
           .filter((a) => a.team_id === m.home_team_id)
@@ -466,6 +621,12 @@ export function MatchForm() {
         extraTime,
         homePens,
         awayPens,
+        homeHt,
+        awayHt,
+        attendance,
+        officials,
+        shootout,
+        missedPens,
       }
       const hasContent = homeTeamId || awayTeamId || matchDate
       if (hasContent) {
@@ -501,6 +662,12 @@ export function MatchForm() {
     extraTime,
     homePens,
     awayPens,
+    homeHt,
+    awayHt,
+    attendance,
+    officials,
+    shootout,
+    missedPens,
   ])
 
   function restoreDraft() {
@@ -531,6 +698,12 @@ export function MatchForm() {
     setExtraTime(d.extraTime ?? false)
     setHomePens(d.homePens ?? '')
     setAwayPens(d.awayPens ?? '')
+    setHomeHt(d.homeHt ?? '')
+    setAwayHt(d.awayHt ?? '')
+    setAttendance(d.attendance ?? '')
+    setOfficials({ ...emptyOfficials(), ...(d.officials ?? {}) })
+    setShootout(d.shootout ?? [])
+    setMissedPens(d.missedPens ?? [])
     setDraftFound(null)
   }
   function discardDraft() {
@@ -565,6 +738,16 @@ export function MatchForm() {
         ...prev,
         { key: rid(), sourceId: newId, snippet: '', page: '' },
       ])
+    } else if (t.kind === 'official') {
+      setOfficials((prev) => ({ ...prev, [t.role]: newId }))
+    } else if (t.kind === 'shootout_player') {
+      setShootout((prev) =>
+        prev.map((k) => (k.key === t.rowKey ? { ...k, playerId: newId } : k)),
+      )
+    } else if (t.kind === 'missed_pen_player') {
+      setMissedPens((prev) =>
+        prev.map((p) => (p.key === t.rowKey ? { ...p, playerId: newId } : p)),
+      )
     }
     setQuick(null)
   }
@@ -632,9 +815,29 @@ export function MatchForm() {
           scorer_player_id: g.scorerId,
           minute: g.minuteUnknown ? null : numOrNull(g.minute),
           is_own_goal: g.isOwnGoal,
-          goal_type: g.isOwnGoal ? 'own_goal' : null,
+          is_penalty: !g.isOwnGoal && g.isPenalty,
+          goal_type: g.isOwnGoal ? 'own_goal' : g.isPenalty ? 'penalty' : null,
         }
       })
+
+      const teamOf = (side: Side) => (side === 'home' ? homeTeamId : awayTeamId)
+      // Kick order is per team (1, 2, 3… for each side), as entered.
+      const orderBySide = { home: 0, away: 0 }
+      const shootoutRows = shootout.map((k) => ({
+        team_id: teamOf(k.side),
+        player_id: k.playerId,
+        kick_order: ++orderBySide[k.side],
+        scored: k.scored,
+      }))
+      const missedRows = missedPens.map((p) => ({
+        team_id: teamOf(p.side),
+        player_id: p.playerId,
+        minute: numOrNull(p.minute),
+        outcome: p.outcome || null,
+      }))
+      const officialRows = OFFICIAL_ROLES.filter((o) => officials[o.role]).map(
+        (o) => ({ role: o.role, referee_id: officials[o.role] }),
+      )
 
       const { appearanceRows, substitutionRows } = buildLineupPayload(
         lineup,
@@ -660,6 +863,10 @@ export function MatchForm() {
           away_score: status === 'played' ? numOrNull(awayScore) : null,
           home_pens: hasPens ? numOrNull(homePens) : null,
           away_pens: hasPens ? numOrNull(awayPens) : null,
+          home_score_ht: status === 'played' ? numOrNull(homeHt) : null,
+          away_score_ht: status === 'played' ? numOrNull(awayHt) : null,
+          attendance: numOrNull(attendance),
+          referee_name: legacyReferee,
           decided_by: decidedBy,
           stadium_id: stadiumId,
           is_neutral_venue: isNeutral,
@@ -678,6 +885,9 @@ export function MatchForm() {
         goals: goalRows,
         appearances: appearanceRows,
         substitutions: substitutionRows,
+        officials: officialRows,
+        shootout: hasPens ? shootoutRows : [],
+        missed_penalties: status === 'played' ? missedRows : [],
         source_links: sourceLinks.map((s) => ({
           source_id: s.sourceId,
           snippet: s.snippet || null,
@@ -736,6 +946,19 @@ export function MatchForm() {
   const goalsMissingScorer = goals.filter((g) => !g.scorerId).length
   if (goalsMissingScorer > 0)
     warnings.push(`${goalsMissingScorer} هدف بلا هدّاف معروف.`)
+  if (
+    (homeHt !== '' && clampCount(homeHt) > clampCount(homeScore)) ||
+    (awayHt !== '' && clampCount(awayHt) > clampCount(awayScore))
+  )
+    warnings.push('نتيجة الشوط الأول أكبر من النتيجة النهائية.')
+  if (homePens !== '' && awayPens !== '' && shootout.length > 0) {
+    const sh = shootout.filter((k) => k.side === 'home' && k.scored).length
+    const sa = shootout.filter((k) => k.side === 'away' && k.scored).length
+    if (sh !== clampCount(homePens) || sa !== clampCount(awayPens))
+      warnings.push(
+        `ركلات الترجيح المسجّلة (${sh}–${sa}) لا تطابق النتيجة (${homePens}–${awayPens}).`,
+      )
+  }
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -922,6 +1145,32 @@ export function MatchForm() {
                     />
                   </div>
                 </div>
+                {/* Half-time score */}
+                <div className="mt-3 flex items-center justify-center gap-2 border-t border-line pt-3">
+                  <input
+                    type="number"
+                    min={0}
+                    dir="ltr"
+                    placeholder="—"
+                    aria-label={`الشوط الأول — ${homeTeamName}`}
+                    value={homeHt}
+                    onChange={(e) => setHomeHt(e.target.value)}
+                    className="ltr-nums h-9 w-14 rounded-lg border border-line bg-white text-center text-sm font-bold text-ink outline-none focus:border-brand-500"
+                  />
+                  <span className="text-xs font-medium text-ink-soft">
+                    الشوط الأول
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    dir="ltr"
+                    placeholder="—"
+                    aria-label={`الشوط الأول — ${awayTeamName}`}
+                    value={awayHt}
+                    onChange={(e) => setAwayHt(e.target.value)}
+                    className="ltr-nums h-9 w-14 rounded-lg border border-line bg-white text-center text-sm font-bold text-ink outline-none focus:border-brand-500"
+                  />
+                </div>
               </div>
             )}
 
@@ -988,22 +1237,34 @@ export function MatchForm() {
               </div>
             )}
 
-            <Field label="الملعب">
-              <Combobox
-                options={stadiumOptions}
-                value={stadiumId}
-                onChange={setStadiumId}
-                placeholder="الملعب…"
-                addNewLabel="إضافة ملعب"
-                onAddNew={(term) =>
-                  setQuick({
-                    entity: 'stadium',
-                    target: { kind: 'stadium' },
-                    term,
-                  })
-                }
-              />
-            </Field>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_160px]">
+              <Field label="الملعب">
+                <Combobox
+                  options={stadiumOptions}
+                  value={stadiumId}
+                  onChange={setStadiumId}
+                  placeholder="الملعب…"
+                  addNewLabel="إضافة ملعب"
+                  onAddNew={(term) =>
+                    setQuick({
+                      entity: 'stadium',
+                      target: { kind: 'stadium' },
+                      term,
+                    })
+                  }
+                />
+              </Field>
+              <Field label="الحضور الجماهيري">
+                <Input
+                  type="number"
+                  min={0}
+                  dir="ltr"
+                  placeholder="—"
+                  value={attendance}
+                  onChange={(e) => setAttendance(e.target.value)}
+                />
+              </Field>
+            </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="مدرب المضيف">
@@ -1046,6 +1307,40 @@ export function MatchForm() {
                 onChange={(e) => setNotes(e.target.value)}
               />
             </Field>
+          </div>
+        </Card>
+
+        {/* Officials */}
+        <Card>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-bold text-zinc-700">طاقم التحكيم</h2>
+            {legacyReferee && !officials.referee && (
+              <span className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-700">
+                مسجّل سابقًا كنص: {legacyReferee}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {OFFICIAL_ROLES.map((o) => (
+              <Field key={o.role} label={o.label}>
+                <Combobox
+                  options={refereeOptions}
+                  value={officials[o.role]}
+                  onChange={(v) =>
+                    setOfficials((prev) => ({ ...prev, [o.role]: v }))
+                  }
+                  placeholder="اختر الحكم…"
+                  addNewLabel="إضافة حكم"
+                  onAddNew={(term) =>
+                    setQuick({
+                      entity: 'referee',
+                      target: { kind: 'official', role: o.role },
+                      term,
+                    })
+                  }
+                />
+              </Field>
+            ))}
           </div>
         </Card>
 
@@ -1126,6 +1421,93 @@ export function MatchForm() {
             </div>
           </Card>
         }
+
+        {status === 'played' && homePens !== '' && awayPens !== '' && (
+          <Card>
+            <h2 className="mb-1 font-bold text-zinc-700">
+              ركلات الترجيح — المسددون
+            </h2>
+            <p className="mb-3 text-xs text-ink-soft">
+              بالترتيب. لا تُحتسب ضمن الأهداف.
+            </p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {(['home', 'away'] as Side[]).map((side) => (
+                <ShootoutColumn
+                  key={side}
+                  title={side === 'home' ? homeTeamName : awayTeamName}
+                  side={side}
+                  rows={shootout.filter((k) => k.side === side)}
+                  playerOptions={sideOptions[side]}
+                  onChange={setShootout}
+                  onAddPlayer={(rowKey, term) =>
+                    setQuick({
+                      entity: 'player',
+                      target: { kind: 'shootout_player', rowKey },
+                      term,
+                    })
+                  }
+                />
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {status === 'played' && (
+          <Card>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="font-bold text-zinc-700">ضربات جزاء مهدرة</h2>
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  setMissedPens((prev) => [
+                    ...prev,
+                    {
+                      key: rid(),
+                      side: 'home',
+                      playerId: null,
+                      minute: '',
+                      outcome: '',
+                    },
+                  ])
+                }
+              >
+                + إضافة
+              </Button>
+            </div>
+            {missedPens.length === 0 ? (
+              <p className="text-xs text-ink-soft">لا ضربات جزاء مهدرة.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {missedPens.map((p) => (
+                  <MissedPenRow
+                    key={p.key}
+                    row={p}
+                    homeName={homeTeamName}
+                    awayName={awayTeamName}
+                    playerOptions={sideOptions[p.side]}
+                    onPatch={(u) =>
+                      setMissedPens((prev) =>
+                        prev.map((x) => (x.key === p.key ? { ...x, ...u } : x)),
+                      )
+                    }
+                    onRemove={() =>
+                      setMissedPens((prev) =>
+                        prev.filter((x) => x.key !== p.key),
+                      )
+                    }
+                    onAddPlayer={(term) =>
+                      setQuick({
+                        entity: 'player',
+                        target: { kind: 'missed_pen_player', rowKey: p.key },
+                        term,
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </Card>
+        )}
 
         <Card>
           <h2 className="mb-3 font-bold text-zinc-700">صورة المباراة</h2>
@@ -1356,10 +1738,24 @@ function GoalColumn({
                   type="checkbox"
                   checked={g.isOwnGoal}
                   onChange={(e) =>
-                    patch(g.key, { isOwnGoal: e.target.checked })
+                    patch(g.key, {
+                      isOwnGoal: e.target.checked,
+                      isPenalty: e.target.checked ? false : g.isPenalty,
+                    })
                   }
                 />
                 هدف في مرماه (عكسي)
+              </label>
+              <label className="flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  checked={g.isPenalty}
+                  disabled={g.isOwnGoal}
+                  onChange={(e) =>
+                    patch(g.key, { isPenalty: e.target.checked })
+                  }
+                />
+                ضربة جزاء
               </label>
             </div>
           </div>
@@ -1388,6 +1784,15 @@ function LineupSide({
 
   function patch(key: string, updates: Partial<LineupPlayer>) {
     onChange(rows.map((r) => (r.key === key ? { ...r, ...updates } : r)))
+  }
+  // One captain per side: picking one clears the others.
+  function toggleCaptain(key: string) {
+    onChange(
+      rows.map((r) => ({
+        ...r,
+        isCaptain: r.key === key ? !r.isCaptain : false,
+      })),
+    )
   }
   function remove(key: string) {
     onChange(rows.filter((r) => r.key !== key))
@@ -1438,6 +1843,7 @@ function LineupSide({
               row={r}
               playerOptions={playerOptions}
               onPatch={(u) => patch(r.key, u)}
+              onToggleCaptain={() => toggleCaptain(r.key)}
               onRemove={() => remove(r.key)}
               onAddPlayer={(term) => onAddPlayer(r.key, term)}
             />
@@ -1486,6 +1892,7 @@ function StarterRow({
   row,
   playerOptions,
   onPatch,
+  onToggleCaptain,
   onRemove,
   onAddPlayer,
 }: {
@@ -1493,6 +1900,7 @@ function StarterRow({
   row: LineupPlayer
   playerOptions: ComboOption[]
   onPatch: (u: Partial<LineupPlayer>) => void
+  onToggleCaptain: () => void
   onRemove: () => void
   onAddPlayer: (term: string) => void
 }) {
@@ -1528,17 +1936,21 @@ function StarterRow({
           onChange={(v) => onPatch({ position: v })}
         />
       </div>
-      {/* Card icons */}
-      <CardChip
-        color="yellow"
-        value={row.yellow}
-        onChange={(v) => onPatch({ yellow: v })}
-      />
-      <CardChip
-        color="red"
-        value={row.red}
-        onChange={(v) => onPatch({ red: v })}
-      />
+      {/* Captain */}
+      <button
+        type="button"
+        onClick={onToggleCaptain}
+        title={row.isCaptain ? 'إلغاء شارة القائد' : 'قائد الفريق'}
+        aria-pressed={row.isCaptain}
+        className={`flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold ${
+          row.isCaptain
+            ? 'bg-brand-600 text-white'
+            : 'bg-ground text-ink-soft hover:bg-brand-50'
+        }`}
+      >
+        C
+      </button>
+      <CardChips row={row} onPatch={onPatch} />
       {/* Remove */}
       <button
         type="button"
@@ -1628,30 +2040,76 @@ function SubRow({
           />
           دقيقة غير معروفة
         </label>
+        <span className="ms-auto flex items-center gap-1">
+          <CardChips row={row} onPatch={onPatch} />
+        </span>
       </div>
     </div>
   )
 }
 
-/** Compact yellow/red card chip: click to enable, then set minute. */
+/** Yellow, second yellow (shown once a yellow exists) and direct red. */
+function CardChips({
+  row,
+  onPatch,
+}: {
+  row: LineupPlayer
+  onPatch: (u: Partial<LineupPlayer>) => void
+}) {
+  return (
+    <>
+      <CardChip
+        color="yellow"
+        value={row.yellow}
+        onChange={(v) =>
+          onPatch(v === '' ? { yellow: '', yellow2: '' } : { yellow: v })
+        }
+      />
+      {row.yellow !== '' && (
+        <CardChip
+          color="yellow2"
+          value={row.yellow2}
+          onChange={(v) => onPatch({ yellow2: v })}
+        />
+      )}
+      <CardChip
+        color="red"
+        value={row.red}
+        onChange={(v) => onPatch({ red: v })}
+      />
+    </>
+  )
+}
+
+/** Compact card chip: click to enable, then set minute. */
 function CardChip({
   color,
   value,
   onChange,
 }: {
-  color: 'yellow' | 'red'
+  color: 'yellow' | 'yellow2' | 'red'
   value: string
   onChange: (v: string) => void
 }) {
   const active = value !== ''
+  const label = {
+    yellow: 'بطاقة صفراء',
+    yellow2: 'إنذار ثانٍ (طرد)',
+    red: 'بطاقة حمراء مباشرة',
+  }[color]
   const cls =
-    color === 'yellow'
+    color === 'red'
       ? active
-        ? 'bg-amber-400 text-white'
-        : 'bg-ground text-ink-soft hover:bg-amber-100'
-      : active
         ? 'bg-red-500 text-white'
         : 'bg-ground text-ink-soft hover:bg-red-100'
+      : active
+        ? 'bg-amber-400 text-white'
+        : 'bg-ground text-ink-soft hover:bg-amber-100'
+  // The second-yellow chip carries a red corner so it reads as "2Y → off".
+  const y2Mark =
+    color === 'yellow2'
+      ? 'relative after:absolute after:end-0 after:top-0 after:size-2 after:rounded-bl-sm after:bg-red-500'
+      : ''
   if (active) {
     return (
       <input
@@ -1659,7 +2117,8 @@ function CardChip({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={(e) => e.target.value === '' && onChange('')}
-        title={color === 'yellow' ? 'بطاقة صفراء' : 'بطاقة حمراء'}
+        title={label}
+        aria-label={label}
         className={`ltr-nums h-7 w-10 shrink-0 rounded-md text-center text-xs font-bold outline-none ${cls}`}
       />
     )
@@ -1668,10 +2127,162 @@ function CardChip({
     <button
       type="button"
       onClick={() => onChange('0')}
-      title={color === 'yellow' ? 'إضافة بطاقة صفراء' : 'إضافة بطاقة حمراء'}
-      className={`h-7 w-5 shrink-0 rounded-sm text-[10px] ${cls}`}
-      aria-label={color === 'yellow' ? 'بطاقة صفراء' : 'بطاقة حمراء'}
+      title={`إضافة ${label}`}
+      className={`h-7 w-5 shrink-0 rounded-sm text-[10px] ${cls} ${y2Mark}`}
+      aria-label={label}
     />
+  )
+}
+
+// ---- shootout ----
+function ShootoutColumn({
+  title,
+  side,
+  rows,
+  playerOptions,
+  onChange,
+  onAddPlayer,
+}: {
+  title: string
+  side: Side
+  rows: ShootoutKick[]
+  playerOptions: ComboOption[]
+  onChange: React.Dispatch<React.SetStateAction<ShootoutKick[]>>
+  onAddPlayer: (rowKey: string, term: string) => void
+}) {
+  function patch(key: string, u: Partial<ShootoutKick>) {
+    onChange((prev) => prev.map((k) => (k.key === key ? { ...k, ...u } : k)))
+  }
+  return (
+    <div className="rounded-xl border border-line">
+      <div className="flex items-center justify-between border-b border-line px-3 py-2">
+        <h3 className="text-sm font-bold text-ink">{title}</h3>
+        <span className="ltr-nums text-xs text-ink-soft">
+          {rows.filter((r) => r.scored).length}/{rows.length}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1.5 p-2">
+        {rows.map((k, i) => (
+          <div key={k.key} className="group flex items-center gap-2">
+            <span className="ltr-nums flex size-7 shrink-0 items-center justify-center rounded-md bg-ground text-xs font-bold text-ink-soft">
+              {i + 1}
+            </span>
+            <div className="min-w-0 flex-1">
+              <Combobox
+                options={playerOptions}
+                value={k.playerId}
+                onChange={(v) => patch(k.key, { playerId: v })}
+                placeholder="المسدد…"
+                addNewLabel="إضافة لاعب"
+                onAddNew={(term) => onAddPlayer(k.key, term)}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => patch(k.key, { scored: !k.scored })}
+              aria-pressed={k.scored}
+              className={`h-9 shrink-0 rounded-lg px-3 text-xs font-bold ${
+                k.scored
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-red-50 text-red-700'
+              }`}
+            >
+              {k.scored ? '✓ سجّل' : '✕ أهدر'}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onChange((prev) => prev.filter((x) => x.key !== k.key))
+              }
+              className="shrink-0 rounded-md p-1.5 text-ink-soft opacity-0 hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
+              aria-label="حذف"
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+        <Button
+          variant="ghost"
+          onClick={() =>
+            onChange((prev) => [
+              ...prev,
+              { key: rid(), side, playerId: null, scored: true },
+            ])
+          }
+        >
+          + ركلة
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+// ---- missed penalty ----
+function MissedPenRow({
+  row,
+  homeName,
+  awayName,
+  playerOptions,
+  onPatch,
+  onRemove,
+  onAddPlayer,
+}: {
+  row: MissedPen
+  homeName: string
+  awayName: string
+  playerOptions: ComboOption[]
+  onPatch: (u: Partial<MissedPen>) => void
+  onRemove: () => void
+  onAddPlayer: (term: string) => void
+}) {
+  return (
+    <div className="group grid grid-cols-[1fr_auto] items-center gap-2 rounded-lg border border-line p-2 sm:grid-cols-[140px_1fr_70px_130px_auto]">
+      <select
+        value={row.side}
+        onChange={(e) =>
+          onPatch({ side: e.target.value as Side, playerId: null })
+        }
+        className="col-span-2 min-h-9 rounded-lg border border-zinc-300 bg-white px-2 text-xs text-zinc-700 outline-none focus:border-brand-500 sm:col-span-1"
+      >
+        <option value="home">{homeName}</option>
+        <option value="away">{awayName}</option>
+      </select>
+      <div className="col-span-2 min-w-0 sm:col-span-1">
+        <Combobox
+          options={playerOptions}
+          value={row.playerId}
+          onChange={(v) => onPatch({ playerId: v })}
+          placeholder="اللاعب…"
+          addNewLabel="إضافة لاعب"
+          onAddNew={onAddPlayer}
+        />
+      </div>
+      <input
+        dir="ltr"
+        placeholder="د"
+        value={row.minute}
+        onChange={(e) => onPatch({ minute: e.target.value })}
+        className="ltr-nums h-9 rounded-md border border-line bg-white text-center text-xs font-semibold outline-none focus:border-brand-500"
+      />
+      <select
+        value={row.outcome}
+        onChange={(e) => onPatch({ outcome: e.target.value })}
+        className="min-h-9 rounded-lg border border-zinc-300 bg-white px-2 text-xs text-zinc-700 outline-none focus:border-brand-500"
+      >
+        <option value="">النتيجة…</option>
+        <option value="saved">تصدّى لها الحارس</option>
+        <option value="off_target">خارج المرمى</option>
+        <option value="woodwork">ارتطمت بالقائم/العارضة</option>
+      </select>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="rounded-md p-1.5 text-ink-soft hover:bg-red-50 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100"
+        aria-label="حذف"
+      >
+        ✕
+      </button>
+    </div>
   )
 }
 
@@ -1765,10 +2376,12 @@ function blankLineupPlayer(isStarter: boolean): LineupPlayer {
     shirt: '',
     position: '',
     isStarter,
+    isCaptain: false,
     minuteIn: '',
     minuteOut: '',
     minuteUnknown: false,
     yellow: '',
+    yellow2: '',
     red: '',
     subForId: null,
   }
@@ -1801,6 +2414,15 @@ function buildLineupPayload(
     for (const r of lineup[side]) {
       if (!r.playerId) continue
 
+      // A sending-off (second yellow or direct red) ends the player's match.
+      const secondYellow = numOrNull(r.yellow2)
+      const red = numOrNull(r.red) ?? secondYellow
+      const leftAt = (fallback: number) => {
+        const sub = offAt.get(r.playerId!)
+        const out = sub ?? fallback
+        return red != null ? Math.min(out, red) : out
+      }
+
       // Auto-calculate minutes (spec §38). Unknown participation stays null.
       let minuteIn: number | null
       let minuteOut: number | null
@@ -1811,19 +2433,20 @@ function buildLineupPayload(
         minutesPlayed = null
       } else if (r.isStarter) {
         minuteIn = 0
-        minuteOut = offAt.get(r.playerId) ?? matchMinutes
+        minuteOut = leftAt(matchMinutes)
         minutesPlayed = minuteOut - minuteIn
       } else {
         minuteIn = numOrNull(r.minuteIn)
-        minuteOut = r.playerId ? (offAt.get(r.playerId) ?? matchMinutes) : null
+        minuteOut = leftAt(matchMinutes)
         minutesPlayed =
-          minuteIn != null && minuteOut != null ? minuteOut - minuteIn : null
+          minuteIn != null ? Math.max(0, minuteOut - minuteIn) : null
       }
 
       appearanceRows.push({
         team_id: teamId,
         player_id: r.playerId,
         is_starter: r.isStarter,
+        is_captain: r.isCaptain,
         shirt_number: r.shirt || null,
         position: r.position || null,
         minute_in: minuteIn,
@@ -1831,7 +2454,8 @@ function buildLineupPayload(
         minutes_played: minutesPlayed,
         participated_minute_unknown: r.minuteUnknown,
         yellow_card_minute: r.yellow || null,
-        red_card_minute: r.red || null,
+        second_yellow_minute: secondYellow,
+        red_card_minute: red,
       })
       // A substitute linked to a starter creates a substitution row.
       if (!r.isStarter && r.subForId) {
@@ -1858,6 +2482,7 @@ function resize(current: GoalSlot[], target: number, side: Side): GoalSlot[] {
       minute: '',
       minuteUnknown: false,
       isOwnGoal: false,
+      isPenalty: false,
     })
   }
   return next

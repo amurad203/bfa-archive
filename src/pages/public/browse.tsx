@@ -8,6 +8,7 @@ import { PublicList } from './pages'
 import { Score } from '@/components/Score'
 import { Crest } from '@/components/Crest'
 import { EditLinkSolid } from '@/components/EditLink'
+import { officialRoleLabel } from '@/lib/labels'
 
 // Shared compact match-row list.
 function MatchRows({ matches }: { matches: any[] }) {
@@ -170,6 +171,117 @@ export function CoachDetail() {
         ]}
       />
       <MatchRows matches={data.matches} />
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Referees
+// ---------------------------------------------------------------------------
+export function RefereesPage() {
+  return (
+    <PublicList
+      title="الحكام"
+      table="referees"
+      detail={(id) => `/referees/${id}`}
+    />
+  )
+}
+
+export function RefereeDetail() {
+  const { id } = useParams()
+  const { data, isLoading } = useQuery({
+    queryKey: ['public-referee', id],
+    queryFn: async () => {
+      const [{ data: ref }, { data: rows }] = await Promise.all([
+        supabase
+          .from('referees')
+          .select('*, country:nationality_country_code(name_ar, flag_emoji)')
+          .eq('id', id!)
+          .single(),
+        supabase
+          .from('match_officials')
+          .select(`role, match:match_id(${matchSelect})`)
+          .eq('referee_id', id!),
+      ])
+      const list = ((rows ?? []) as any[])
+        .filter((r) => r.match)
+        .sort((a, b) =>
+          (b.match.match_date ?? '').localeCompare(a.match.match_date ?? ''),
+        )
+      return { ref: ref as any, rows: list }
+    },
+  })
+  if (isLoading) return <Spinner />
+  if (!data?.ref)
+    return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
+  const r = data.ref
+  const count = (role: string) =>
+    data.rows.filter((x) => x.role === role).length
+  return (
+    <div className="flex flex-col gap-5">
+      <Card className="relative">
+        <div className="absolute end-3 top-3">
+          <EditLinkSolid to={`/admin/referees/${id}/edit`} />
+        </div>
+        <h1 className="text-2xl font-extrabold text-zinc-800">{r.name_ar}</h1>
+        <div className="mt-1 flex flex-wrap gap-4 text-sm text-zinc-500">
+          {r.country && (
+            <span>
+              {r.country.flag_emoji} {r.country.name_ar}
+            </span>
+          )}
+          {r.date_of_birth && (
+            <span className="ltr-nums">{r.date_of_birth}</span>
+          )}
+        </div>
+      </Card>
+      <StatRow
+        items={[
+          { label: 'مباريات', value: data.rows.length },
+          { label: 'حكم ساحة', value: count('referee') },
+          {
+            label: 'حكم مساعد',
+            value: count('assistant_1') + count('assistant_2'),
+          },
+          { label: 'حكم رابع', value: count('fourth') },
+          { label: 'حكم فيديو', value: count('var') + count('avar') },
+        ]}
+      />
+      {data.rows.length === 0 ? (
+        <EmptyState title="لا مباريات مسجّلة بعد" />
+      ) : (
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
+          {data.rows.map((x) => (
+            <li key={`${x.match.id}-${x.role}`}>
+              <Link
+                to={`/matches/${x.match.id}`}
+                className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-2 text-sm hover:bg-ground"
+              >
+                <span className="ltr-nums shrink-0 text-xs text-ink-soft">
+                  {x.match.match_date}
+                </span>
+                <span className="flex items-center justify-center gap-2 text-ink">
+                  <span className="truncate">{x.match.home?.name_ar}</span>
+                  {x.match.status === 'played' ? (
+                    <Score
+                      home={x.match.home_score}
+                      away={x.match.away_score}
+                      className="shrink-0 rounded-md bg-brand-50 px-2 py-0.5 font-bold text-brand-700"
+                    />
+                  ) : (
+                    <span className="shrink-0 text-ink-soft">ضد</span>
+                  )}
+                  <span className="truncate">{x.match.away?.name_ar}</span>
+                </span>
+                <span className="shrink-0 rounded-full bg-ground px-2 py-0.5 text-[11px] text-ink-soft">
+                  {officialRoleLabel[x.role] ?? x.role}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

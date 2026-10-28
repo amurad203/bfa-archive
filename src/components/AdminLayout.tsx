@@ -1,4 +1,10 @@
-import { NavLink, Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
+import {
+  NavLink,
+  Link,
+  Outlet,
+  useNavigate,
+  useLocation,
+} from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import { LiveSearch } from './LiveSearch'
 
@@ -30,6 +36,7 @@ const navItems: Array<{ to: string; label: string; end?: boolean }> = [
   { to: '/admin/teams', label: 'الأندية والمنتخبات' },
   { to: '/admin/players', label: 'اللاعبون' },
   { to: '/admin/coaches', label: 'المدربون' },
+  { to: '/admin/referees', label: 'الحكام' },
   { to: '/admin/stadiums', label: 'الملاعب' },
   { to: '/admin/competitions', label: 'البطولات' },
   { to: '/admin/seasons', label: 'المواسم' },

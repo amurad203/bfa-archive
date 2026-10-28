@@ -17,6 +17,8 @@ import {
   ExternalPage,
   CoachesPage,
   CoachDetail,
+  RefereesPage,
+  RefereeDetail,
   StadiumsPage,
   StadiumDetail,
 } from '@/pages/public/browse'
@@ -40,6 +42,8 @@ import {
   PlayerForm,
   CoachesList,
   CoachForm,
+  RefereesList,
+  RefereeForm,
   StadiumsList,
   StadiumForm,
   CompetitionsList,
@@ -78,6 +82,8 @@ export default function App() {
             <Route path="statistics" element={<StatisticsCenter />} />
             <Route path="coaches" element={<CoachesPage />} />
             <Route path="coaches/:id" element={<CoachDetail />} />
+            <Route path="referees" element={<RefereesPage />} />
+            <Route path="referees/:id" element={<RefereeDetail />} />
             <Route path="stadiums" element={<StadiumsPage />} />
             <Route path="stadiums/:id" element={<StadiumDetail />} />
             <Route path="players" element={<PlayersPage />} />
@@ -101,6 +107,9 @@ export default function App() {
               <Route path="coaches" element={<CoachesList />} />
               <Route path="coaches/new" element={<CoachForm />} />
               <Route path="coaches/:id/edit" element={<CoachForm />} />
+              <Route path="referees" element={<RefereesList />} />
+              <Route path="referees/new" element={<RefereeForm />} />
+              <Route path="referees/:id/edit" element={<RefereeForm />} />
               <Route path="stadiums" element={<StadiumsList />} />
               <Route path="stadiums/new" element={<StadiumForm />} />
               <Route path="stadiums/:id/edit" element={<StadiumForm />} />

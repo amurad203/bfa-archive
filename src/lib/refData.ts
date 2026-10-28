@@ -82,6 +82,24 @@ export function useCoaches() {
   })
 }
 
+export function useReferees() {
+  return useQuery({
+    queryKey: ['ref', 'referees'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('referees')
+        .select('id, name_ar, name_en, country_code:nationality_country_code')
+        .order('name_ar')
+      if (error) throw error
+      return bahrainiFirst(
+        (data ?? []) as any[],
+        (r) => r.country_code,
+        (r) => r.name_ar,
+      ) as RefNamed[]
+    },
+  })
+}
+
 export function useStadiums() {
   return useQuery({
     queryKey: ['ref', 'stadiums'],

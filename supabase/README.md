@@ -26,6 +26,13 @@ order (0001 → 0007).
 | 0005 | Row-Level Security policies + auth-user → profile trigger |
 | 0006 | Aggregate views + `mv_player_career_totals` |
 | 0007 | Seed reference data (countries subset, seasons, clubs, national teams, stadiums, competitions) |
+| 0008 | `save_match(payload)` — atomic match + children write |
+| 0009 | Private site: reads require a logged-in user |
+| 0010 | Storage bucket + photo columns |
+| 0011 | `audit_log` + change-history triggers |
+| 0012 | `save_match` hard-deletes children on re-save |
+| 0013 | Default null nationality/country to BH |
+| 0014 | Match details: `referees` + `match_officials`, captain flag, `shootout_kicks`, `missed_penalties`; `save_match` writes them |
 
 ## Schema fixes applied on top of the spec
 

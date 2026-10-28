@@ -173,6 +173,65 @@ export function CoachForm() {
 }
 
 // ---------------------------------------------------------------------------
+// Referees
+// ---------------------------------------------------------------------------
+const refereeFields: FieldDef[] = [
+  {
+    name: 'name_ar',
+    label: 'الاسم بالعربية',
+    type: 'text',
+    required: true,
+    full: true,
+  },
+  { name: 'name_en', label: 'الاسم بالإنجليزية', type: 'text', dir: 'ltr' },
+  { name: 'nationality_country_code', label: 'الجنسية', type: 'country' },
+  { name: 'date_of_birth', label: 'تاريخ الميلاد', type: 'date' },
+  {
+    name: 'photo_url',
+    label: 'صورة الحكم',
+    type: 'image',
+    folder: 'referees',
+    full: true,
+  },
+  { name: 'notes', label: 'ملاحظات', type: 'textarea', full: true },
+]
+export function RefereesList() {
+  return (
+    <EntityListPage
+      title="الحكام"
+      table="referees"
+      select="id, name_ar, name_en, nationality_country_code"
+      orderBy="name_ar"
+      countryField="nationality_country_code"
+      addPath="/admin/referees/new"
+      editPath={(id) => `/admin/referees/${id}/edit`}
+      queryKey="referees-list"
+      toItem={(r) => ({
+        id: r.id as string,
+        primary: r.name_ar as string,
+        secondary: (r.name_en as string) ?? null,
+      })}
+    />
+  )
+}
+export function RefereeForm() {
+  return (
+    <GenericEntityForm
+      table="referees"
+      listKey="referees-list"
+      listPath="/admin/referees"
+      titleNew="إضافة حكم"
+      titleEdit="تعديل حكم"
+      nameField="name_ar"
+      dedupeField="name_ar"
+      dedupeLink="/referees"
+      audited
+      fields={refereeFields}
+    />
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Stadiums
 // ---------------------------------------------------------------------------
 const surfaceOpts = [
