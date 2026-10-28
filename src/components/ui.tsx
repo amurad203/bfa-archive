@@ -66,21 +66,32 @@ export function Field({
 const controlClass =
   'min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100'
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={controlClass} {...props} />
+// A caller's className is merged with the base control styles, not
+// substituted for them (sizing tweaks like `sm:w-72` used to wipe the border).
+export function Input({
+  className,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement>) {
+  return <input className={cx(controlClass, className)} {...props} />
 }
 
-export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({
+  className,
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <textarea
-      className={cx(controlClass, 'min-h-24 py-2 leading-relaxed')}
+      className={cx(controlClass, 'min-h-24 py-2 leading-relaxed', className)}
       {...props}
     />
   )
 }
 
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={controlClass} {...props} />
+export function Select({
+  className,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select className={cx(controlClass, className)} {...props} />
 }
 
 export function Card({

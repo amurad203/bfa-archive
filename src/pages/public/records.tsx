@@ -124,12 +124,6 @@ export function RecordsPage() {
             </button>
           )
         })}
-        <span
-          title="يتطلب بيانات تصنيف الفيفا (المرحلة القادمة)"
-          className="flex shrink-0 cursor-not-allowed items-center rounded-full border border-dashed border-line px-3 py-1.5 text-sm text-ink-soft"
-        >
-          التصنيف · قريبًا
-        </span>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

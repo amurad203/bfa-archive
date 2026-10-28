@@ -14,6 +14,7 @@ import {
   type MatchRow,
 } from './stats'
 import { TEAM_MATCH_COLS, coachSpells, type TeamMatch } from './teamData'
+import { loadRankings, movements, releaseLabel, type Ranking } from './rankings'
 
 // ---------------------------------------------------------------------------
 // Data
@@ -80,6 +81,8 @@ interface ROfficial {
 
 export interface RecordData {
   team: string
+  rankings: Ranking[]
+  continents: Map<string, string>
   matches: RMatch[]
   apps: RApp[]
   goals: RGoal[]
@@ -98,10 +101,29 @@ export async function loadRecordData(team: string): Promise<RecordData> {
       .or(`home_team_id.eq.${team},away_team_id.eq.${team}`)
       .is('deleted_at', null),
   )
+  // Rankings and continents come from migration 0015; tolerate it not
+  // having been run yet so the rest of the records still work.
+  const [rankings, continents] = await Promise.all([
+    loadRankings(team).catch(() => [] as Ranking[]),
+    supabase
+      .from('countries')
+      .select('code, continent')
+      .then(({ data, error }) =>
+        error
+          ? new Map<string, string>()
+          : new Map(
+              ((data ?? []) as { code: string; continent: string | null }[])
+                .filter((c) => c.continent)
+                .map((c) => [c.code, c.continent!]),
+            ),
+      ),
+  ])
   const ids = matches.map((m) => m.id)
   if (ids.length === 0)
     return {
       team,
+      rankings,
+      continents,
       matches,
       apps: [],
       goals: [],
@@ -144,7 +166,17 @@ export async function loadRecordData(team: string): Promise<RecordData> {
       ids,
     ),
   ])
-  return { team, matches, apps, goals, subs, missed, officials }
+  return {
+    team,
+    rankings,
+    continents,
+    matches,
+    apps,
+    goals,
+    subs,
+    missed,
+    officials,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1920,11 +1952,28 @@ export function computeRecords(data: RecordData): Category[] {
   // ========================================================================= 9
   {
     const recs: RecordDef[] = []
+    const CONT: Record<string, string> = {
+      asia: 'آسيا',
+      africa: 'أفريقيا',
+      europe: 'أوروبا',
+      north_america: 'أمريكا الشمالية',
+      south_america: 'أمريكا الجنوبية',
+      oceania: 'أوقيانوسيا',
+    }
     const levels: {
       id: string
       noun: string
       key: (m: MatchRow) => { key: string; label: string; to?: string } | null
     }[] = [
+      {
+        id: 'continent',
+        noun: 'قارة',
+        key: (m) => {
+          const code = (m as RMatch).stadium?.country?.code
+          const c = code ? data.continents.get(code) : undefined
+          return c ? { key: c, label: CONT[c] ?? c } : null
+        },
+      },
       {
         id: 'country',
         noun: 'دولة',
@@ -2026,7 +2075,7 @@ export function computeRecords(data: RecordData): Category[] {
       id: 'venues',
       title: 'الملاعب والمدن',
       records: recs,
-      note: 'من المباريات المحدَّد ملعبها. القارات تحتاج حقلًا إضافيًا للدول (لاحقًا).',
+      note: 'من المباريات المحدَّد ملعبها؛ القارة من دولة الملعب.',
     })
   }
 
@@ -2170,6 +2219,120 @@ export function computeRecords(data: RecordData): Category[] {
       id: 'time',
       title: 'الأعوام والأشهر والأيام',
       records: recs,
+    })
+  }
+
+  // ======================================================================== 12
+  {
+    const recs: RecordDef[] = []
+    const rows = data.rankings
+    const to = `/clubs/${T}`
+    const byRank = (
+      pick: (r: Ranking) => number | null,
+      best: boolean,
+    ): RecItem[] =>
+      rows
+        .filter((r) => pick(r) != null)
+        .sort((a, b) =>
+          best
+            ? pick(a)! - pick(b)! ||
+              a.ranking_date.localeCompare(b.ranking_date)
+            : pick(b)! - pick(a)!,
+        )
+        .map((r) => ({
+          key: r.id,
+          label: releaseLabel(r.ranking_date),
+          value: best ? -pick(r)! : pick(r)!,
+          display: String(pick(r)),
+          to,
+        }))
+    if (rows.length) {
+      const cur = rows[rows.length - 1]
+      recs.push(
+        countRec(
+          'fr-current',
+          `التصنيف الحالي (${releaseLabel(cur.ranking_date)})`,
+          cur.world_rank,
+        ),
+      )
+    }
+    recs.push(countRec('fr-count', 'عدد إصدارات التصنيف المسجّلة', rows.length))
+    recs.push(
+      rankRec(
+        'fr-best',
+        'أفضل تصنيف عالمي',
+        byRank((r) => r.world_rank, true),
+      ),
+    )
+    recs.push(
+      rankRec(
+        'fr-worst',
+        'أسوأ تصنيف عالمي',
+        byRank((r) => r.world_rank, false),
+      ),
+    )
+    const mv = movements(rows).filter((m) => m.change != null)
+    recs.push({
+      id: 'fr-rise',
+      title: 'أكبر صعود بين إصدارين',
+      items: mv
+        .filter((m) => m.change! > 0)
+        .sort((a, b) => b.change! - a.change!)
+        .map((m) => ({
+          key: m.r.id,
+          label: releaseLabel(m.r.ranking_date),
+          value: m.change!,
+          display: `+${m.change}`,
+          to,
+        })),
+    })
+    recs.push({
+      id: 'fr-drop',
+      title: 'أكبر هبوط بين إصدارين',
+      items: mv
+        .filter((m) => m.change! < 0)
+        .sort((a, b) => a.change! - b.change!)
+        .map((m) => ({
+          key: m.r.id,
+          label: releaseLabel(m.r.ranking_date),
+          value: -m.change!,
+          display: String(m.change),
+          to,
+        })),
+    })
+    recs.push(
+      rankRec(
+        'fr-best-conf',
+        'أفضل تصنيف آسيوي',
+        byRank((r) => r.confederation_rank, true),
+      ),
+    )
+    recs.push(
+      rankRec(
+        'fr-worst-conf',
+        'أسوأ تصنيف آسيوي',
+        byRank((r) => r.confederation_rank, false),
+      ),
+    )
+    recs.push(
+      rankRec(
+        'fr-best-arab',
+        'أفضل تصنيف عربي',
+        byRank((r) => r.arab_rank, true),
+      ),
+    )
+    recs.push(
+      rankRec(
+        'fr-worst-arab',
+        'أسوأ تصنيف عربي',
+        byRank((r) => r.arab_rank, false),
+      ),
+    )
+    categories.push({
+      id: 'ranking',
+      title: 'التصنيف',
+      records: recs,
+      note: 'من إصدارات تصنيف الفيفا المُدخلة يدويًا (لوحة الإدارة ← تصنيف الفيفا).',
     })
   }
 

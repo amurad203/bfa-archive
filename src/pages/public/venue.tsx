@@ -125,7 +125,7 @@ function VenueView({ matches }: { matches: MatchRow[] }) {
           <Select
             value={team}
             onChange={(e) => setTeamId(e.target.value)}
-            className="!min-h-9 w-56 text-sm"
+            className="!min-h-9 !w-56 !text-sm"
             aria-label="الفريق"
           >
             {teams.map(([id, t]) => (

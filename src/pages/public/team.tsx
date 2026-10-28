@@ -42,6 +42,8 @@ import {
 } from '@/components/stats'
 import { StandingsTable } from '@/components/StandingsTable'
 import { CoachTimeline } from './coach'
+import { RankingChart } from '@/components/RankingChart'
+import { loadRankings, movements, releaseLabel } from '@/lib/rankings'
 
 const AGE_LABEL: Record<string, string> = {
   senior: 'الأول',
@@ -300,6 +302,15 @@ export function TeamDetail() {
               label: 'المدربون',
               render: () => <CoachTimeline fixedTeam={id!} />,
             },
+            ...(national
+              ? [
+                  {
+                    id: 'ranking',
+                    label: 'تصنيف الفيفا',
+                    render: () => <RankingTab id={id!} />,
+                  },
+                ]
+              : []),
           ]}
         />
       )}
@@ -941,6 +952,131 @@ function SquadTab({ id, data }: { id: string; data: TeamData }) {
             />
           </Section>
         ))}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+function RankingTab({ id }: { id: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['rankings', id],
+    queryFn: () => loadRankings(id),
+    retry: false,
+  })
+  if (isLoading) return <Spinner />
+  const rows = data ?? []
+  if (rows.length === 0)
+    return (
+      <EmptyState
+        title="لا بيانات تصنيف بعد"
+        hint="تُضاف إصدارات تصنيف الفيفا من لوحة الإدارة ← تصنيف الفيفا."
+      />
+    )
+  const moves = movements(rows)
+  const cur = rows[rows.length - 1]
+  const change = moves[moves.length - 1].change
+  const best = [...rows].sort(
+    (a, b) =>
+      a.world_rank - b.world_rank ||
+      a.ranking_date.localeCompare(b.ranking_date),
+  )[0]
+  const worst = [...rows].sort(
+    (a, b) =>
+      b.world_rank - a.world_rank ||
+      a.ranking_date.localeCompare(b.ranking_date),
+  )[0]
+  const rise = moves
+    .filter((m) => m.change != null)
+    .sort((a, b) => b.change! - a.change!)[0]
+  const drop = moves
+    .filter((m) => m.change != null)
+    .sort((a, b) => a.change! - b.change!)[0]
+  const tile = (label: string, value: React.ReactNode, sub?: string) => (
+    <div className="rounded-xl border border-line bg-white p-3 text-center">
+      <p className="ltr-nums text-xl font-extrabold text-ink">{value}</p>
+      <p className="text-[11px] text-ink-soft">{label}</p>
+      {sub && <p className="text-[10px] text-ink-soft">{sub}</p>}
+    </div>
+  )
+  const changeText = (c: number | null) =>
+    c == null ? '—' : c > 0 ? `▲ ${c}` : c < 0 ? `▼ ${-c}` : '='
+  const changeCls = (c: number | null) =>
+    c == null || c === 0
+      ? 'text-ink-soft'
+      : c > 0
+        ? 'text-emerald-600'
+        : 'text-red-600'
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {tile('التصنيف الحالي', cur.world_rank, releaseLabel(cur.ranking_date))}
+        {tile(
+          'التغيّر',
+          <span className={changeCls(change)}>{changeText(change)}</span>,
+          'عن الإصدار السابق',
+        )}
+        {tile('النقاط', cur.points ?? '—')}
+        {tile('أفضل تصنيف', best.world_rank, releaseLabel(best.ranking_date))}
+        {tile('أسوأ تصنيف', worst.world_rank, releaseLabel(worst.ranking_date))}
+        {tile(
+          'آسيويًا / عربيًا',
+          `${cur.confederation_rank ?? '—'} / ${cur.arab_rank ?? '—'}`,
+          'في الإصدار الحالي',
+        )}
+      </div>
+      {rows.length > 1 && (
+        <Section title="تطوّر التصنيف العالمي">
+          <Card>
+            <RankingChart rows={rows} />
+            {(rise?.change ?? 0) > 0 && (
+              <p className="mt-2 text-[11px] text-ink-soft">
+                أكبر صعود:{' '}
+                <span className="ltr-nums text-emerald-600">
+                  +{rise.change}
+                </span>{' '}
+                ({releaseLabel(rise.r.ranking_date)})
+                {(drop?.change ?? 0) < 0 && (
+                  <>
+                    {' '}
+                    · أكبر هبوط:{' '}
+                    <span className="ltr-nums text-red-600">
+                      {drop.change}
+                    </span>{' '}
+                    ({releaseLabel(drop.r.ranking_date)})
+                  </>
+                )}
+              </p>
+            )}
+          </Card>
+        </Section>
+      )}
+      <Section title="جميع الإصدارات" count={rows.length}>
+        <BreakdownTable
+          head={[
+            'الإصدار',
+            'العالمي',
+            'التغيّر',
+            'النقاط',
+            'آسيويًا',
+            'عربيًا',
+          ]}
+          rows={[...moves].reverse().map(({ r, change: c }) => ({
+            key: r.id,
+            cells: [
+              <span key="d" className="text-ink">
+                {releaseLabel(r.ranking_date)}
+              </span>,
+              <b key="w">{r.world_rank}</b>,
+              <span key="c" className={`ltr-nums ${changeCls(c)}`}>
+                {changeText(c)}
+              </span>,
+              r.points ?? '—',
+              r.confederation_rank ?? '—',
+              r.arab_rank ?? '—',
+            ],
+          }))}
+        />
+      </Section>
     </div>
   )
 }
