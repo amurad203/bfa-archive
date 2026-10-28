@@ -5,6 +5,7 @@ import { supabase } from './supabase'
 /** Columns every stats page selects for a match (embed as `match:match_id(...)`). */
 export const MATCH_COLS = `id, match_date, kickoff_time, status, stage, deleted_at,
   home_team_id, away_team_id, home_score, away_score, home_pens, away_pens,
+  decided_by, score_is_awarded,
   attendance, is_neutral_venue, stadium_id, home_coach_id, away_coach_id,
   home:home_team_id(id, name_ar, logo_url, team_type),
   away:away_team_id(id, name_ar, logo_url, team_type),
@@ -24,6 +25,8 @@ export interface MatchRow {
   away_score: number | null
   home_pens: number | null
   away_pens: number | null
+  decided_by?: string | null
+  score_is_awarded?: boolean
   attendance: number | null
   is_neutral_venue?: boolean
   stadium_id: string | null

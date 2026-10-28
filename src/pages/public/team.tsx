@@ -236,6 +236,9 @@ export function TeamDetail() {
               <Link to={`/head-to-head?a=${id}`} className="hover:underline">
                 المواجهات المباشرة ←
               </Link>
+              <Link to={`/records?team=${id}`} className="hover:underline">
+                الأرقام القياسية ←
+              </Link>
             </div>
           </div>
           <div className="grid grid-cols-4 gap-2 text-center sm:min-w-[300px]">

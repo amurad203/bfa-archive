@@ -43,6 +43,7 @@ const nav = [
   { to: '/countries', label: 'الدول' },
   { to: '/head-to-head', label: 'المواجهات' },
   { to: '/statistics', label: 'الإحصائيات' },
+  { to: '/records', label: 'الأرقام القياسية' },
 ]
 
 export function PublicLayout() {

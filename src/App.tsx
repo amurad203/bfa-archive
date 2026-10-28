@@ -9,6 +9,7 @@ import { MatchDetail } from '@/pages/public/MatchDetail'
 import { SearchPage } from '@/pages/public/SearchPage'
 import { HeadToHead } from '@/pages/public/HeadToHead'
 import { StatisticsCenter } from '@/pages/public/Statistics'
+import { RecordsPage } from '@/pages/public/records'
 import {
   SeasonsPage,
   SeasonDetail,
@@ -86,6 +87,7 @@ export default function App() {
             <Route path="external" element={<ExternalPage />} />
             <Route path="head-to-head" element={<HeadToHead />} />
             <Route path="statistics" element={<StatisticsCenter />} />
+            <Route path="records" element={<RecordsPage />} />
             <Route path="coaches" element={<CoachesPage />} />
             <Route path="coaches/:id" element={<CoachDetail />} />
             <Route path="referees" element={<RefereesPage />} />
