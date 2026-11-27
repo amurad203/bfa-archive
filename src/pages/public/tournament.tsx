@@ -79,15 +79,40 @@ function honours(
 ): { champ: TeamRef | null; runner: TeamRef | null; note: string | null } {
   if (cs.champion)
     return { champ: cs.champion, runner: cs.runner_up ?? null, note: null }
-  const final = [...matches]
+  const finals = matches
     .filter(
       (m) =>
         m.stage &&
         /^\s*(ال)?نهائي|final/i.test(m.stage) &&
         !/نصف|ربع|semi|quarter/i.test(m.stage),
     )
-    .sort(byDateDesc)[0]
-  const fw = final && winnerOf(final)
+    .sort(byDateDesc)
+  // Two-legged final ("النهائي - ذهاب" / "- إياب"): decide on aggregate,
+  // with the second leg's shootout breaking a level aggregate.
+  const legs = finals.filter((m) => /ذهاب|إياب/.test(m.stage ?? ''))
+  if (legs.length === 2 && legs.every(isPlayed)) {
+    const second = legs[0]
+    const a = second.home
+    const b = second.away
+    if (a && b) {
+      const goals = (t: string) =>
+        legs.reduce(
+          (n, m) => n + (m.home_team_id === t ? m.home_score! : m.away_score!),
+          0,
+        )
+      let ga = goals(a.id)
+      let gb = goals(b.id)
+      if (ga === gb && second.home_pens != null && second.away_pens != null) {
+        ga = second.home_pens
+        gb = second.away_pens
+      }
+      if (ga !== gb)
+        return ga > gb
+          ? { champ: a, runner: b, note: 'من مجموع مباراتي النهائي' }
+          : { champ: b, runner: a, note: 'من مجموع مباراتي النهائي' }
+    }
+  }
+  const fw = finals[0] && winnerOf(finals[0])
   if (fw) return { champ: fw.w, runner: fw.l, note: 'من نتيجة النهائي' }
   if (cs.competition?.competition_type === 'league' && matches.length > 0) {
     const done = matches.every((m) => m.status !== 'scheduled')

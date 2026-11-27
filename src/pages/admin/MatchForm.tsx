@@ -18,6 +18,18 @@ import {
   type QuickEntity,
 } from '@/components/QuickCreateModal'
 import { ImageUpload } from '@/components/ImageUpload'
+import {
+  GROUP_LETTERS,
+  KO_ROUNDS,
+  LEGS,
+  STAGE_TYPES,
+  buildStage,
+  defaultStageType,
+  emptyStage,
+  parseStage,
+  type StageParts,
+  type StageType,
+} from '@/lib/stage'
 import { AuditTimeline } from '@/components/AuditTimeline'
 import {
   Button,
@@ -179,7 +191,9 @@ export function MatchForm() {
   const [nationalCategory, setNationalCategory] = useState('senior')
   const [seasonId, setSeasonId] = useState('')
   const [competitionId, setCompetitionId] = useState<string | null>(null)
-  const [stage, setStage] = useState('')
+  const [stageParts, setStageParts] = useState<StageParts>(emptyStage())
+  // Stored as one text column; built from round type + detail.
+  const stage = buildStage(stageParts)
   const [matchDate, setMatchDate] = useState('')
   const [kickoff, setKickoff] = useState('')
   const [homeTeamId, setHomeTeamId] = useState<string | null>(null)
@@ -227,7 +241,7 @@ export function MatchForm() {
     setNationalCategory('senior')
     setSeasonId('')
     setCompetitionId(null)
-    setStage('')
+    setStageParts(emptyStage())
     setMatchDate('')
     setKickoff('')
     setHomeTeamId(null)
@@ -391,7 +405,7 @@ export function MatchForm() {
       if (!active || !m) return
       setSeasonId(m.season_id ?? '')
       setCompetitionId(null) // resolved via competition_season on load below if needed
-      setStage(m.stage ?? '')
+      setStageParts(parseStage(m.stage))
       setMatchDate(m.match_date ?? '')
       setKickoff(m.kickoff_time ?? '')
       setHomeTeamId(m.home_team_id)
@@ -568,6 +582,17 @@ export function MatchForm() {
     }
   }, [id, isEdit])
 
+  // ---- suggest the round type from the competition (league → دوري…) ----
+  useEffect(() => {
+    if (isEdit || !competitionId) return
+    const type = competitions.data?.find(
+      (c) => c.id === competitionId,
+    )?.competition_type
+    const suggested = defaultStageType(type)
+    if (suggested)
+      setStageParts((p) => (p.type === '' ? emptyStage(suggested) : p))
+  }, [competitionId, competitions.data, isEdit])
+
   // ---- default home team to Bahrain national team of the chosen category ----
   useEffect(() => {
     if (section !== 'national_team' || isEdit) return
@@ -678,7 +703,7 @@ export function MatchForm() {
     setNationalCategory(d.nationalCategory)
     setSeasonId(d.seasonId)
     setCompetitionId(d.competitionId)
-    setStage(d.stage)
+    setStageParts(parseStage(d.stage))
     setMatchDate(d.matchDate)
     setKickoff(d.kickoff)
     setHomeTeamId(d.homeTeamId)
@@ -1053,7 +1078,9 @@ export function MatchForm() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <StageFields value={stageParts} onChange={setStageParts} />
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="التاريخ" required>
                 <Input
                   type="date"
@@ -1068,12 +1095,6 @@ export function MatchForm() {
                   dir="ltr"
                   value={kickoff}
                   onChange={(e) => setKickoff(e.target.value)}
-                />
-              </Field>
-              <Field label="المرحلة" hint="نهائي، دور 16، الجولة 10…">
-                <Input
-                  value={stage}
-                  onChange={(e) => setStage(e.target.value)}
                 />
               </Field>
             </div>
@@ -2505,4 +2526,103 @@ async function resolveCompetitionSeason(
     .single()
   if (error) throw error
   return data.id
+}
+
+// ---- round type + detail ("المرحلة") ----
+function StageFields({
+  value,
+  onChange,
+}: {
+  value: StageParts
+  onChange: (v: StageParts) => void
+}) {
+  const set = (u: Partial<StageParts>) => onChange({ ...value, ...u })
+  const saved = buildStage(value)
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <Field label="نوع الدور">
+        <Select
+          value={value.type}
+          onChange={(e) => onChange(emptyStage(e.target.value as StageType))}
+        >
+          <option value="">—</option>
+          {STAGE_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field
+        label={
+          value.type === 'league'
+            ? 'الجولة'
+            : value.type === 'groups'
+              ? 'المجموعة'
+              : value.type === 'knockout'
+                ? 'الدور'
+                : 'المرحلة'
+        }
+        hint={saved ? `تُحفظ: ${saved}` : undefined}
+      >
+        {value.type === 'league' ? (
+          <Input
+            type="number"
+            min={1}
+            dir="ltr"
+            placeholder="مثال: 2"
+            value={value.round}
+            onChange={(e) => set({ round: e.target.value })}
+          />
+        ) : value.type === 'groups' ? (
+          <Select
+            value={value.group}
+            onChange={(e) => set({ group: e.target.value })}
+          >
+            <option value="">اختر المجموعة…</option>
+            {GROUP_LETTERS.map((g) => (
+              <option key={g} value={g}>
+                مجموعة ({g})
+              </option>
+            ))}
+          </Select>
+        ) : value.type === 'knockout' ? (
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <Select
+              value={value.ko}
+              onChange={(e) => set({ ko: e.target.value })}
+            >
+              <option value="">اختر الدور…</option>
+              {KO_ROUNDS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={value.leg}
+              onChange={(e) => set({ leg: e.target.value })}
+              aria-label="الذهاب أو الإياب"
+              className="!w-32"
+            >
+              <option value="">مباراة واحدة</option>
+              {LEGS.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : value.type === 'other' ? (
+          <Input
+            placeholder="مثال: الملحق، المباراة الفاصلة…"
+            value={value.other}
+            onChange={(e) => set({ other: e.target.value })}
+          />
+        ) : (
+          <Input disabled placeholder="اختر نوع الدور أولًا" />
+        )}
+      </Field>
+    </div>
+  )
 }
