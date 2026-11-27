@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
-import { useCountries } from '@/lib/refData'
+import { CountryPicker } from './CountryPicker'
 import { Button, Card, Field, Input, Select, Spinner, Textarea } from './ui'
 import { ImageUpload } from './ImageUpload'
 import { DuplicateWarning } from './DuplicateWarning'
@@ -63,7 +63,6 @@ export function GenericEntityForm({
   const isEdit = Boolean(id)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { data: countries } = useCountries()
   const [values, setValues] = useState<Record<string, string>>({})
   const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<string | null>(null)
@@ -230,18 +229,10 @@ export function GenericEntityForm({
                       ))}
                     </Select>
                   ) : f.type === 'country' ? (
-                    <Select
-                      value={values[f.name] ?? ''}
-                      onChange={(e) => set(f.name, e.target.value)}
-                    >
-                      <option value="">—</option>
-                      {(countries ?? []).map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.flag_emoji ? `${c.flag_emoji} ` : ''}
-                          {c.name_ar}
-                        </option>
-                      ))}
-                    </Select>
+                    <CountryPicker
+                      value={values[f.name] || null}
+                      onChange={(code) => set(f.name, code ?? '')}
+                    />
                   ) : (
                     <Input
                       type={

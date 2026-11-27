@@ -34,6 +34,7 @@ order (0001 → 0007).
 | 0013 | Default null nationality/country to BH |
 | 0014 | Match details: `referees` + `match_officials`, captain flag, `shootout_kicks`, `missed_penalties`; `save_match` writes them |
 | 0015 | `fifa_rankings` (world / confederation / Arab rank per release) + `countries.continent` |
+| 0016 | All countries (ISO 3166-1 + Kosovo + England/Scotland/Wales/N. Ireland) with Arabic names, flags, continents |
 
 ## Schema fixes applied on top of the spec
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
-import { useCountries } from '@/lib/refData'
+import { CountryPicker } from './CountryPicker'
 import { Button, Card, Field, Input, Select } from './ui'
 import { DuplicateWarning } from './DuplicateWarning'
 
@@ -53,7 +53,6 @@ export function QuickCreateModal({
   onClose,
 }: Props) {
   const queryClient = useQueryClient()
-  const { data: countries } = useCountries()
 
   const [nameAr, setNameAr] = useState(initialName)
   const [teamType, setTeamType] = useState<'club' | 'national_team'>('club')
@@ -257,17 +256,10 @@ export function QuickCreateModal({
                 entity === 'team' || entity === 'stadium' ? 'الدولة' : 'الجنسية'
               }
             >
-              <Select
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
-              >
-                {(countries ?? []).map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.flag_emoji ? `${c.flag_emoji} ` : ''}
-                    {c.name_ar}
-                  </option>
-                ))}
-              </Select>
+              <CountryPicker
+                value={country || null}
+                onChange={(code) => setCountry(code ?? '')}
+              />
             </Field>
           )}
 
