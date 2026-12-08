@@ -36,6 +36,14 @@ import {
   TileGrid,
 } from '@/components/stats'
 import { StandingsTable } from '@/components/StandingsTable'
+import {
+  cardTotalsAll,
+  isSendingOff,
+  isYellow,
+  loadCards,
+  type CardRecord,
+  type CardTotal,
+} from '@/lib/cards'
 
 const SCOPE_LABEL: Record<string, string> = {
   local: 'البطولات المحلية',
@@ -597,9 +605,6 @@ interface EdApp {
   player_id: string
   is_starter: boolean
   minutes_played: number | null
-  yellow_card_minute: number | null
-  second_yellow_minute: number | null
-  red_card_minute: number | null
   player: {
     id: string
     name_ar: string
@@ -632,7 +637,7 @@ export function CompetitionSeasonDetail() {
         loadAdjustments(id!),
       ])
       const ids = matches.map((m) => m.id)
-      const [goals, apps] = ids.length
+      const [goals, apps, cardData] = ids.length
         ? await Promise.all([
             fetchIn<EdGoal>(
               'goals',
@@ -643,18 +648,21 @@ export function CompetitionSeasonDetail() {
             ),
             fetchIn<EdApp>(
               'appearances',
-              'match_id, team_id, player_id, is_starter, minutes_played, yellow_card_minute, second_yellow_minute, red_card_minute, player:player_id(id, name_ar, photo_url, position)',
+              'match_id, team_id, player_id, is_starter, minutes_played, player:player_id(id, name_ar, photo_url, position)',
               'match_id',
               ids,
               (q) => q.is('deleted_at', null),
             ),
+            loadCards(ids),
           ])
-        : [[], []]
+        : [[], [], { cards: [], totals: [] }]
       return {
         cs: cs as any,
         matches: matches.sort(byDateAsc),
         goals,
         apps,
+        cards: cardData.cards,
+        cardTotals: cardData.totals,
         adj,
       }
     },
@@ -835,7 +843,13 @@ function EditionSquads({
   data,
   teams,
 }: {
-  data: { matches: EditionMatch[]; goals: EdGoal[]; apps: EdApp[] }
+  data: {
+    matches: EditionMatch[]
+    goals: EdGoal[]
+    apps: EdApp[]
+    cards: CardRecord[]
+    cardTotals: CardTotal[]
+  }
   teams: Map<string, TeamRef>
 }) {
   const ref = useTeams()
@@ -885,10 +899,25 @@ function EditionSquads({
     cur.apps++
     if (a.is_starter) cur.starts++
     cur.minutes += a.minutes_played ?? 0
-    if (a.yellow_card_minute != null) cur.y++
-    if (a.second_yellow_minute != null) cur.y++
-    if (a.red_card_minute != null || a.second_yellow_minute != null) cur.r++
     players.set(a.player_id, cur)
+  }
+  // Cards count for the player even without a lineup row for that match.
+  for (const c of data.cards) {
+    if (c.team_id !== team || !c.player_id) continue
+    const cur = players.get(c.player_id) ?? {
+      p: c.player
+        ? { ...c.player, photo_url: c.player.photo_url ?? null, position: null }
+        : null,
+      apps: 0,
+      starts: 0,
+      minutes: 0,
+      goals: 0,
+      y: 0,
+      r: 0,
+    }
+    if (isYellow(c)) cur.y++
+    if (isSendingOff(c)) cur.r++
+    players.set(c.player_id, cur)
   }
   for (const g of data.goals) {
     if (g.team_id !== team || g.is_own_goal || !g.scorer_player_id) continue
@@ -970,7 +999,13 @@ function EditionSquads({
 function EditionStats({
   data,
 }: {
-  data: { matches: EditionMatch[]; goals: EdGoal[]; apps: EdApp[] }
+  data: {
+    matches: EditionMatch[]
+    goals: EdGoal[]
+    apps: EdApp[]
+    cards: CardRecord[]
+    cardTotals: CardTotal[]
+  }
 }) {
   const played = data.matches.filter(isPlayed)
   const goals = played.reduce((n, m) => n + m.home_score! + m.away_score!, 0)
@@ -978,16 +1013,7 @@ function EditionStats({
   const draws = played.filter((m) => m.home_score === m.away_score).length
   const pens = data.goals.filter((g) => g.is_penalty).length
   const own = data.goals.filter((g) => g.is_own_goal).length
-  const yellows = data.apps.reduce(
-    (n, a) =>
-      n +
-      (a.yellow_card_minute != null ? 1 : 0) +
-      (a.second_yellow_minute != null ? 1 : 0),
-    0,
-  )
-  const reds = data.apps.filter(
-    (a) => a.red_card_minute != null || a.second_yellow_minute != null,
-  ).length
+  const { yellows, reds } = cardTotalsAll(data.cards, data.cardTotals)
   const crowd = data.matches.filter((m) => m.attendance != null)
   const crowdTotal = crowd.reduce((n, m) => n + m.attendance!, 0)
   const byId = new Map(data.matches.map((m) => [m.id, m]))

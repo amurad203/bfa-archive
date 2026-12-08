@@ -49,9 +49,7 @@ interface Appearance {
   is_captain: boolean
   minutes_played: number | null
   participated_minute_unknown: boolean
-  yellow_card_minute: number | null
-  second_yellow_minute: number | null
-  red_card_minute: number | null
+  participation: string | null
   match: MatchRow
 }
 interface Goal {
@@ -60,6 +58,17 @@ interface Goal {
   minute: number | null
   stoppage_minute: number | null
   is_penalty: boolean
+  decisive: 'golden' | 'silver' | null
+  match: MatchRow
+}
+/** A card from match_cards, with its match. */
+interface PCard {
+  id: string
+  match_id: string
+  team_id: string | null
+  card_type: 'yellow' | 'second_yellow' | 'red'
+  minute: number | null
+  person_role: string
   match: MatchRow
 }
 
@@ -72,6 +81,9 @@ interface Entry {
   subbedOff: number | null | undefined // undefined = not subbed off
   missedPens: number
   kicks: { scored: boolean }[]
+  cards: PCard[]
+  /** Took part without a lineup row (goal, substitution, on-pitch card). */
+  viaEvent: boolean
 }
 
 type FilterKey =
@@ -85,6 +97,7 @@ type FilterKey =
   | 'missed'
   | 'shootout'
   | 'yellow'
+  | 'golden'
   | 'sent_off'
   | 'captain'
   | 'W'
@@ -104,13 +117,14 @@ const FILTER_TITLES: Record<FilterKey, string> = {
   yellow: 'المباريات التي نال فيها إنذارًا',
   sent_off: 'المباريات التي طُرد فيها',
   captain: 'المباريات التي حمل فيها شارة القيادة',
+  golden: 'المباريات التي سجّل فيها هدفًا ذهبيًا أو فضيًا',
   W: 'مباريات فاز فيها فريقه',
   D: 'مباريات تعادل فيها فريقه',
   L: 'مباريات خسر فيها فريقه',
 }
 
-function sentOff(a: Appearance | null) {
-  return !!a && (a.red_card_minute != null || a.second_yellow_minute != null)
+function sentOff(e: Entry) {
+  return e.cards.some((c) => c.card_type !== 'yellow')
 }
 function isFull(e: Entry) {
   return (
@@ -118,7 +132,7 @@ function isFull(e: Entry) {
     e.app.is_starter &&
     !e.app.participated_minute_unknown &&
     e.subbedOff === undefined &&
-    !sentOff(e.app)
+    !sentOff(e)
   )
 }
 
@@ -132,8 +146,9 @@ const PRED: Record<FilterKey, (e: Entry) => boolean> = {
   pens: (e) => e.goals.some((g) => g.is_penalty),
   missed: (e) => e.missedPens > 0,
   shootout: (e) => e.kicks.length > 0,
-  yellow: (e) => e.app?.yellow_card_minute != null,
-  sent_off: (e) => sentOff(e.app),
+  yellow: (e) => e.cards.some((c) => c.card_type !== 'red'),
+  sent_off: (e) => sentOff(e),
+  golden: (e) => e.goals.some((g) => g.decisive),
   captain: (e) => !!e.app?.is_captain,
   W: (e) => resultFor(e.match, e.teamId) === 'W',
   D: (e) => resultFor(e.match, e.teamId) === 'D',
@@ -144,51 +159,77 @@ function usePlayerCareer(id: string) {
   return useQuery({
     queryKey: ['player-career', id],
     queryFn: async () => {
-      const [apps, goals, subsOff, missed, kicks] = await Promise.all([
-        fetchAll<Appearance>(() =>
-          supabase
-            .from('appearances')
-            .select(
-              `id, team_id, is_starter, is_captain, minutes_played,
-               participated_minute_unknown, yellow_card_minute,
-               second_yellow_minute, red_card_minute, match:match_id(${MATCH_COLS})`,
-            )
-            .eq('player_id', id)
-            .is('deleted_at', null),
-        ),
-        fetchAll<Goal>(() =>
-          supabase
-            .from('goals')
-            .select(
-              `id, team_id, minute, stoppage_minute, is_penalty, match:match_id(${MATCH_COLS})`,
-            )
-            .eq('scorer_player_id', id)
-            .eq('is_own_goal', false)
-            .is('deleted_at', null),
-        ),
-        fetchAll<{ match_id: string; minute: number | null }>(() =>
-          supabase
-            .from('substitutions')
-            .select('match_id, minute')
-            .eq('player_out_id', id)
-            .is('deleted_at', null),
-        ),
-        fetchAll<{ match_id: string }>(() =>
-          supabase
-            .from('missed_penalties')
-            .select('match_id')
-            .eq('player_id', id),
-        ),
-        fetchAll<{ match_id: string; scored: boolean }>(() =>
-          supabase
-            .from('shootout_kicks')
-            .select('match_id, scored')
-            .eq('player_id', id),
-        ),
-      ])
+      const [apps, goals, ownGoals, subsIn, subsOff, missed, kicks, cards] =
+        await Promise.all([
+          fetchAll<Appearance>(() =>
+            supabase
+              .from('appearances')
+              .select(
+                `id, team_id, is_starter, is_captain, minutes_played,
+                 participated_minute_unknown, participation, match:match_id(${MATCH_COLS})`,
+              )
+              .eq('player_id', id)
+              .is('deleted_at', null),
+          ),
+          fetchAll<Goal>(() =>
+            supabase
+              .from('goals')
+              .select(
+                `id, team_id, minute, stoppage_minute, is_penalty, decisive, match:match_id(${MATCH_COLS})`,
+              )
+              .eq('scorer_player_id', id)
+              .eq('is_own_goal', false)
+              .is('deleted_at', null),
+          ),
+          // Own goals also prove he played (credited to the other side).
+          fetchAll<{ team_id: string; match: MatchRow }>(() =>
+            supabase
+              .from('goals')
+              .select(`team_id, match:match_id(${MATCH_COLS})`)
+              .eq('scorer_player_id', id)
+              .eq('is_own_goal', true)
+              .is('deleted_at', null),
+          ),
+          fetchAll<{ team_id: string; minute: number | null; match: MatchRow }>(
+            () =>
+              supabase
+                .from('substitutions')
+                .select(`team_id, minute, match:match_id(${MATCH_COLS})`)
+                .eq('player_in_id', id)
+                .is('deleted_at', null),
+          ),
+          fetchAll<{ team_id: string; minute: number | null; match: MatchRow }>(
+            () =>
+              supabase
+                .from('substitutions')
+                .select(`team_id, minute, match:match_id(${MATCH_COLS})`)
+                .eq('player_out_id', id)
+                .is('deleted_at', null),
+          ),
+          fetchAll<{ match_id: string }>(() =>
+            supabase
+              .from('missed_penalties')
+              .select('match_id')
+              .eq('player_id', id),
+          ),
+          fetchAll<{ match_id: string; scored: boolean }>(() =>
+            supabase
+              .from('shootout_kicks')
+              .select('match_id, scored')
+              .eq('player_id', id),
+          ),
+          fetchAll<PCard>(() =>
+            supabase
+              .from('match_cards')
+              .select(
+                `id, match_id, team_id, card_type, minute, person_role, match:match_id(${MATCH_COLS})`,
+              )
+              .eq('player_id', id),
+          ).catch(() => [] as PCard[]),
+        ])
 
       const entries = new Map<string, Entry>()
-      const ensure = (match: MatchRow, teamId: string) => {
+      const ensure = (match: MatchRow, teamId: string, viaEvent: boolean) => {
         let e = entries.get(match.id)
         if (!e) {
           e = {
@@ -199,17 +240,41 @@ function usePlayerCareer(id: string) {
             subbedOff: undefined,
             missedPens: 0,
             kicks: [],
+            cards: [],
+            viaEvent,
           }
           entries.set(match.id, e)
         }
         return e
       }
-      for (const a of liveMatch(apps)) ensure(a.match, a.team_id).app = a
-      // A goal implies he played, even where no lineup was recorded.
-      for (const g of liveMatch(goals)) ensure(g.match, g.team_id).goals.push(g)
-      for (const s of subsOff) {
-        const e = entries.get(s.match_id)
-        if (e) e.subbedOff = s.minute
+      // Participation: a lineup row (not "squad only"), or an event that
+      // proves he was on the pitch (brief §35.6). Never a bench card alone.
+      for (const a of liveMatch(apps))
+        if (a.participation !== 'squad_only') {
+          const e = ensure(a.match, a.team_id, false)
+          e.app = a
+          e.viaEvent = false
+        }
+      for (const g of liveMatch(goals))
+        ensure(g.match, g.team_id, true).goals.push(g)
+      for (const g of liveMatch(ownGoals)) {
+        const m = g.match
+        ensure(
+          m,
+          g.team_id === m.home_team_id ? m.away_team_id : m.home_team_id,
+          true,
+        )
+      }
+      for (const x of liveMatch(subsIn)) ensure(x.match, x.team_id, true)
+      for (const x of liveMatch(subsOff))
+        ensure(x.match, x.team_id, true).subbedOff = x.minute
+      const liveCards = liveMatch(cards)
+      for (const c of liveCards) {
+        const onPitch =
+          c.person_role === 'on_pitch' || c.person_role === 'substituted_off'
+        if (onPitch && c.team_id) ensure(c.match, c.team_id, true)
+        const e = entries.get(c.match_id)
+        if (e) e.cards.push(c)
       }
       for (const p of missed) {
         const e = entries.get(p.match_id)
@@ -219,7 +284,13 @@ function usePlayerCareer(id: string) {
         const e = entries.get(k.match_id)
         if (e) e.kicks.push({ scored: k.scored })
       }
-      return [...entries.values()].sort((a, b) => byDateDesc(a.match, b.match))
+      return {
+        entries: [...entries.values()].sort((a, b) =>
+          byDateDesc(a.match, b.match),
+        ),
+        // Every card, including bench cards that are not a match played.
+        cards: liveCards.sort((a, b) => byDateDesc(a.match, b.match)),
+      }
     },
   })
 }
@@ -251,12 +322,16 @@ export function PlayerDetail() {
   const career = usePlayerCareer(id!)
   if (isLoading) return <Spinner />
   if (!p) return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
-  const entries = career.data ?? []
+  const entries = career.data?.entries ?? []
+  const allCards = career.data?.cards ?? []
   const foreign =
     !!p.nationality_country_code && p.nationality_country_code !== 'BH'
   const age = ageFromDob(p.date_of_birth)
   const goals = entries.reduce((n, e) => n + e.goals.length, 0)
-  const minutes = entries.reduce((n, e) => n + (e.app?.minutes_played ?? 0), 0)
+  const timedEntries = entries.filter((e) => e.app?.minutes_played != null)
+  const minutes = timedEntries.length
+    ? timedEntries.reduce((n, e) => n + e.app!.minutes_played!, 0)
+    : null
 
   return (
     <div className="flex flex-col gap-5">
@@ -324,7 +399,7 @@ export function PlayerDetail() {
           <div className="grid grid-cols-3 gap-3 text-center sm:min-w-[280px]">
             <HeroKpi label="مباريات" value={entries.length} />
             <HeroKpi label="أهداف" value={goals} />
-            <HeroKpi label="دقائق" value={minutes} />
+            <HeroKpi label="دقائق" value={minutes ?? '—'} />
           </div>
         </div>
       </div>
@@ -339,7 +414,9 @@ export function PlayerDetail() {
             {
               id: 'overview',
               label: 'الإحصائيات',
-              render: () => <OverviewTab entries={entries} />,
+              render: () => (
+                <OverviewTab entries={entries} allCards={allCards} />
+              ),
             },
             {
               id: 'matches',
@@ -361,7 +438,7 @@ export function PlayerDetail() {
             {
               id: 'cards',
               label: 'البطاقات',
-              render: () => <CardsTab entries={entries} />,
+              render: () => <CardsTab cards={allCards} entries={entries} />,
             },
             {
               id: 'clubs',
@@ -411,11 +488,19 @@ const roleCell = (entries: Entry[]) => {
   }
 }
 
-function OverviewTab({ entries }: { entries: Entry[] }) {
+function OverviewTab({
+  entries,
+  allCards,
+}: {
+  entries: Entry[]
+  allCards: PCard[]
+}) {
   const [filter, setFilter] = useState<FilterKey | null>(null)
   const count = (k: FilterKey) => entries.filter(PRED[k]).length
   const withApp = entries.filter((e) => e.app)
-  const minutes = withApp.reduce((n, e) => n + (e.app!.minutes_played ?? 0), 0)
+  // Minutes are summed only where recorded; none recorded shows "—", not 0.
+  const timed = withApp.filter((e) => e.app!.minutes_played != null)
+  const minutes = timed.reduce((n, e) => n + e.app!.minutes_played!, 0)
   const goals = entries.reduce((n, e) => n + e.goals.length, 0)
   const pens = entries.reduce(
     (n, e) => n + e.goals.filter((g) => g.is_penalty).length,
@@ -423,13 +508,12 @@ function OverviewTab({ entries }: { entries: Entry[] }) {
   )
   const missed = entries.reduce((n, e) => n + e.missedPens, 0)
   const kicks = entries.flatMap((e) => e.kicks)
-  const yellows = entries.reduce(
-    (n, e) =>
-      n +
-      (e.app?.yellow_card_minute != null ? 1 : 0) +
-      (e.app?.second_yellow_minute != null ? 1 : 0),
-    0,
-  )
+  // Discipline counts every documented card, played or not (brief §35.10).
+  const yellows = allCards.filter((c) => c.card_type !== 'red').length
+  const sendOffs = allCards.filter((c) => c.card_type !== 'yellow').length
+  const decisiveGoals = entries
+    .flatMap((e) => e.goals)
+    .filter((g) => g.decisive)
   const record = recordOf(
     entries.map((e) => e.match),
     teamOf(entries),
@@ -465,11 +549,11 @@ function OverviewTab({ entries }: { entries: Entry[] }) {
         {tile('full', 'مباراة كاملة', count('full'))}
         <StatTile
           label="دقائق اللعب"
-          value={minutes.toLocaleString('en')}
+          value={timed.length ? minutes.toLocaleString('en') : '—'}
           sub={
-            withApp.length
-              ? `${Math.round(minutes / withApp.length)} د/مباراة`
-              : undefined
+            timed.length
+              ? `${Math.round(minutes / timed.length)} د/مباراة · ${timed.length} مباراة`
+              : 'غير متوفرة'
           }
         />
         {tile('goals', 'أهداف', goals, {
@@ -479,6 +563,10 @@ function OverviewTab({ entries }: { entries: Entry[] }) {
             : undefined,
         })}
         {tile('pens', 'من ضربات جزاء', pens)}
+        {decisiveGoals.length > 0 &&
+          tile('golden', 'أهداف ذهبية / فضية', decisiveGoals.length, {
+            tone: 'warn',
+          })}
         {tile('missed', 'جزاء مهدرة', missed, {
           tone: missed ? 'bad' : undefined,
         })}
@@ -492,8 +580,8 @@ function OverviewTab({ entries }: { entries: Entry[] }) {
         {tile('yellow', 'إنذارات', yellows, {
           tone: yellows ? 'warn' : undefined,
         })}
-        {tile('sent_off', 'طرد', count('sent_off'), {
-          tone: count('sent_off') ? 'bad' : undefined,
+        {tile('sent_off', 'طرد', sendOffs, {
+          tone: sendOffs ? 'bad' : undefined,
         })}
         {tile('captain', 'قائد الفريق', count('captain'))}
         {tile('W', 'فوز', record.w, { tone: 'good' })}
@@ -504,8 +592,8 @@ function OverviewTab({ entries }: { entries: Entry[] }) {
       {noLineup > 0 && (
         <p className="-mt-3 text-xs text-ink-soft">
           تشمل المباريات <span className="ltr-nums">{noLineup}</span> مباراة
-          سجّل فيها دون تشكيلة موثّقة، لذا لا تدخل في إحصائيات الأساسي/البديل
-          والدقائق.
+          ثبتت مشاركته فيها من حدث موثّق (هدف أو تبديل أو بطاقة داخل الملعب) دون
+          تشكيلة، لذا لا تدخل في إحصائيات الأساسي/البديل والدقائق.
         </p>
       )}
 
@@ -811,54 +899,50 @@ function GoalsTab({ entries }: { entries: Entry[] }) {
   )
 }
 
-function CardsTab({ entries }: { entries: Entry[] }) {
-  const rows = entries
-    .flatMap((e) => {
-      const a = e.app
-      if (!a) return []
-      const out: { kind: 'Y' | 'Y2' | 'R'; minute: number; e: Entry }[] = []
-      if (a.yellow_card_minute != null)
-        out.push({ kind: 'Y', minute: a.yellow_card_minute, e })
-      if (a.second_yellow_minute != null)
-        out.push({ kind: 'Y2', minute: a.second_yellow_minute, e })
-      if (
-        a.red_card_minute != null &&
-        a.red_card_minute !== a.second_yellow_minute
-      )
-        out.push({ kind: 'R', minute: a.red_card_minute, e })
-      return out
-    })
-    .sort((a, b) => byDateDesc(a.e.match, b.e.match))
-  if (rows.length === 0) return <EmptyState title="لا بطاقات" />
-  const label = { Y: 'إنذار', Y2: 'إنذار ثانٍ وطرد', R: 'طرد مباشر' }
+function CardsTab({ cards, entries }: { cards: PCard[]; entries: Entry[] }) {
+  if (cards.length === 0) return <EmptyState title="لا بطاقات موثّقة" />
+  const teamOf = new Map(entries.map((e) => [e.match.id, e.teamId]))
+  const label = {
+    yellow: 'إنذار',
+    second_yellow: 'إنذار ثانٍ وطرد',
+    red: 'طرد مباشر',
+  }
+  const role: Record<string, string> = {
+    bench: 'من دكة الاحتياط',
+    substituted_off: 'بعد استبداله',
+  }
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
-      {rows.map((r, i) => (
-        <li key={`${r.e.match.id}-${r.kind}-${i}`}>
-          <Link
-            to={`/matches/${r.e.match.id}`}
-            className="grid min-h-12 grid-cols-[auto_3rem_1fr_auto] items-center gap-3 px-3 text-sm hover:bg-ground"
-          >
-            <span
-              title={label[r.kind]}
-              className={`inline-block h-4 w-3 rounded-[2px] ${
-                r.kind === 'Y' ? 'bg-amber-400' : 'bg-red-500'
-              }`}
-            />
-            <span className="ltr-nums font-bold text-ink">{r.minute}'</span>
-            <span className="truncate text-ink">
-              {label[r.kind]} · ضد{' '}
-              {(r.e.match.home_team_id === r.e.teamId
-                ? r.e.match.away
-                : r.e.match.home
-              )?.name_ar ?? '—'}
-            </span>
-            <span className="ltr-nums text-xs text-ink-soft">
-              {r.e.match.match_date}
-            </span>
-          </Link>
-        </li>
-      ))}
+      {cards.map((c) => {
+        const team = c.team_id ?? teamOf.get(c.match_id)
+        const opp = c.match.home_team_id === team ? c.match.away : c.match.home
+        return (
+          <li key={c.id}>
+            <Link
+              to={`/matches/${c.match.id}`}
+              className="grid min-h-12 grid-cols-[auto_3rem_1fr_auto] items-center gap-3 px-3 text-sm hover:bg-ground"
+            >
+              <span
+                title={label[c.card_type]}
+                className={`inline-block h-4 w-3 rounded-[2px] ${
+                  c.card_type === 'yellow' ? 'bg-amber-400' : 'bg-red-500'
+                }`}
+              />
+              <span className="ltr-nums font-bold text-ink">
+                {c.minute != null ? `${c.minute}'` : '—'}
+              </span>
+              <span className="truncate text-ink">
+                {label[c.card_type]}
+                {role[c.person_role] ? ` (${role[c.person_role]})` : ''} · ضد{' '}
+                {opp?.name_ar ?? '—'}
+              </span>
+              <span className="ltr-nums text-xs text-ink-soft">
+                {c.match.match_date}
+              </span>
+            </Link>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -914,7 +998,7 @@ function InfoBit({ label, value }: { label: string; value: string }) {
   )
 }
 
-function HeroKpi({ label, value }: { label: string; value: number }) {
+function HeroKpi({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="rounded-xl bg-white/10 p-3 backdrop-blur-sm">
       <p className="ltr-nums text-xl font-extrabold">{value}</p>

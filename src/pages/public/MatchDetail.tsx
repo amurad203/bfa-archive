@@ -7,6 +7,8 @@ import { Score } from '@/components/Score'
 import { Crest } from '@/components/Crest'
 import { EditLinkSolid } from '@/components/EditLink'
 import { officialRoleLabel } from '@/lib/labels'
+import { CARD_SELECT, type CardRecord } from '@/lib/cards'
+import { DECISION_METHODS, LINEUP_STATUS_OPTIONS } from '@/lib/matchEvents'
 
 const statusLabels: Record<string, string> = {
   played: 'أُقيمت',
@@ -53,6 +55,11 @@ interface TimelineEvent {
   player?: { id?: string; name_ar?: string } | null
   other?: { id?: string; name_ar?: string } | null // sub: player off
   note?: string
+  decisive?: 'golden' | 'silver' | null
+  /** person link base for cards to coaches */
+  linkBase?: string
+  /** shown when no name is recorded */
+  unknownLabel?: string
 }
 
 export function MatchDetail() {
@@ -66,6 +73,7 @@ export function MatchDetail() {
         .select(
           `id, match_date, kickoff_time, stage, status, home_score, away_score,
            home_score_ht, away_score_ht, home_pens, away_pens, decided_by,
+           decision_method, ended_minute, home_score_90, away_score_90,
            attendance, referee_name, is_neutral_venue, notes, photo_url,
            verification_status,
            home:home_team_id(id, name_ar, logo_url), away:away_team_id(id, name_ar, logo_url),
@@ -77,59 +85,77 @@ export function MatchDetail() {
         .single()
       if (error) throw error
 
-      const [goals, apps, subs, links, officials, kicks, missed] =
-        await Promise.all([
-          supabase
-            .from('goals')
-            .select(
-              'id, team_id, minute, stoppage_minute, is_own_goal, is_penalty, scorer:scorer_player_id(id, name_ar, photo_url)',
-            )
-            .eq('match_id', id!)
-            .is('deleted_at', null)
-            .order('minute', { nullsFirst: false }),
-          supabase
-            .from('appearances')
-            .select(
-              `id, team_id, player_id, is_starter, is_captain, shirt_number, position,
-               yellow_card_minute, second_yellow_minute, red_card_minute,
-               player:player_id(id, name_ar, photo_url)`,
-            )
-            .eq('match_id', id!)
-            .is('deleted_at', null),
-          supabase
-            .from('substitutions')
-            .select(
-              'id, team_id, minute, stoppage_minute, out:player_out_id(id, name_ar, photo_url), inp:player_in_id(id, name_ar, photo_url)',
-            )
-            .eq('match_id', id!)
-            .is('deleted_at', null),
-          supabase
-            .from('source_links')
-            .select(
-              'id, snippet, page_or_timestamp, source:source_id(title, source_type)',
-            )
-            .eq('entity_type', 'match')
-            .eq('entity_id', id!),
-          supabase
-            .from('match_officials')
-            .select(
-              'id, role, referee:referee_id(id, name_ar, country:nationality_country_code(name_ar, flag_emoji))',
-            )
-            .eq('match_id', id!),
-          supabase
-            .from('shootout_kicks')
-            .select(
-              'id, team_id, kick_order, scored, player:player_id(id, name_ar)',
-            )
-            .eq('match_id', id!)
-            .order('kick_order'),
-          supabase
-            .from('missed_penalties')
-            .select(
-              'id, team_id, minute, stoppage_minute, outcome, player:player_id(id, name_ar)',
-            )
-            .eq('match_id', id!),
-        ])
+      const [
+        goals,
+        apps,
+        subs,
+        links,
+        officials,
+        kicks,
+        missed,
+        cards,
+        totals,
+        status,
+      ] = await Promise.all([
+        supabase
+          .from('goals')
+          .select(
+            'id, team_id, minute, stoppage_minute, is_own_goal, is_penalty, decisive, scorer:scorer_player_id(id, name_ar, photo_url)',
+          )
+          .eq('match_id', id!)
+          .is('deleted_at', null)
+          .order('minute', { nullsFirst: false }),
+        supabase
+          .from('appearances')
+          .select(
+            `id, team_id, player_id, is_starter, is_captain, participation,
+               shirt_number, position, player:player_id(id, name_ar, photo_url)`,
+          )
+          .eq('match_id', id!)
+          .is('deleted_at', null),
+        supabase
+          .from('substitutions')
+          .select(
+            'id, team_id, minute, stoppage_minute, out:player_out_id(id, name_ar, photo_url), inp:player_in_id(id, name_ar, photo_url)',
+          )
+          .eq('match_id', id!)
+          .is('deleted_at', null),
+        supabase
+          .from('source_links')
+          .select(
+            'id, snippet, page_or_timestamp, source:source_id(title, source_type)',
+          )
+          .eq('entity_type', 'match')
+          .eq('entity_id', id!),
+        supabase
+          .from('match_officials')
+          .select(
+            'id, role, referee:referee_id(id, name_ar, country:nationality_country_code(name_ar, flag_emoji))',
+          )
+          .eq('match_id', id!),
+        supabase
+          .from('shootout_kicks')
+          .select(
+            'id, team_id, kick_order, scored, player:player_id(id, name_ar)',
+          )
+          .eq('match_id', id!)
+          .order('kick_order'),
+        supabase
+          .from('missed_penalties')
+          .select(
+            'id, team_id, minute, stoppage_minute, outcome, player:player_id(id, name_ar)',
+          )
+          .eq('match_id', id!),
+        supabase.from('match_cards').select(CARD_SELECT).eq('match_id', id!),
+        supabase
+          .from('match_card_totals')
+          .select('team_id, yellows, reds')
+          .eq('match_id', id!),
+        supabase
+          .from('match_data_status')
+          .select('team_id, data_type, status')
+          .eq('match_id', id!),
+      ])
       return {
         m: m as Record<string, unknown>,
         goals: (goals.data ?? []) as any[],
@@ -139,6 +165,9 @@ export function MatchDetail() {
         officials: (officials.data ?? []) as any[],
         kicks: (kicks.data ?? []) as any[],
         missed: (missed.data ?? []) as any[],
+        cards: (cards.data ?? []) as unknown as CardRecord[],
+        totals: (totals.data ?? []) as any[],
+        status: (status.data ?? []) as any[],
       }
     },
   })
@@ -156,6 +185,20 @@ export function MatchDetail() {
   const hasHt = m.home_score_ht != null && m.away_score_ht != null
   const hasPens = m.home_pens != null && m.away_pens != null
   const afterEt = m.decided_by === 'extra_time' || m.decided_by === 'penalties'
+  const decision = DECISION_METHODS.find((d) => d.value === m.decision_method)
+  const has90 = m.home_score_90 != null && m.away_score_90 != null
+  const lineupStatus = (side: Side) =>
+    data.status.find(
+      (x) => x.data_type === 'lineup' && sideOf(x.team_id) === side,
+    )?.status as string | undefined
+  // Cards per player for the lineup markers.
+  const cardsByPlayer = new Map<string, CardRecord[]>()
+  for (const c of data.cards)
+    if (c.player_id)
+      cardsByPlayer.set(c.player_id, [
+        ...(cardsByPlayer.get(c.player_id) ?? []),
+        c,
+      ])
 
   // Sub minute per player, for the in/out arrows in the lineups.
   const subIn = new Map<string, number | null>()
@@ -219,9 +262,26 @@ export function MatchDetail() {
                 <Score home={m.home_score_ht} away={m.away_score_ht} />
               </p>
             )}
-            {played && afterEt && (
+            {played && has90 && (
               <p className="mt-0.5 text-[11px] text-ink-soft">
-                بعد الوقت الإضافي
+                الوقت الأصلي{' '}
+                <Score home={m.home_score_90} away={m.away_score_90} />
+              </p>
+            )}
+            {played && (decision || afterEt) && (
+              <p
+                className={`mt-0.5 text-[11px] ${
+                  m.decision_method === 'golden_goal'
+                    ? 'font-bold text-amber-700'
+                    : m.decision_method === 'silver_goal'
+                      ? 'font-bold text-zinc-600'
+                      : 'text-ink-soft'
+                }`}
+              >
+                {decision ? `حُسمت: ${decision.label}` : 'بعد الوقت الإضافي'}
+                {m.ended_minute ? (
+                  <span className="ltr-nums"> · انتهت د {m.ended_minute}</span>
+                ) : null}
               </p>
             )}
             {hasPens && (
@@ -330,28 +390,66 @@ export function MatchDetail() {
         </Card>
       )}
 
-      {/* Lineups */}
-      {data.apps.length > 0 && (
+      {/* Lineups — shown with their completeness; events never depend on them */}
+      {data.apps.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <LineupCard
             title={m.home?.name_ar}
             apps={data.apps.filter((a) => a.team_id === homeId)}
             subIn={subIn}
             subOut={subOut}
+            cardsByPlayer={cardsByPlayer}
+            status={lineupStatus('home')}
           />
           <LineupCard
             title={m.away?.name_ar}
             apps={data.apps.filter((a) => a.team_id !== homeId)}
             subIn={subIn}
             subOut={subOut}
+            cardsByPlayer={cardsByPlayer}
+            status={lineupStatus('away')}
           />
         </div>
+      ) : (
+        played && (
+          <p className="rounded-xl border border-dashed border-line bg-white px-4 py-3 text-center text-sm text-ink-soft">
+            تشكيلة هذه المباراة غير متوفرة في الأرشيف حاليًا
+            {events.length > 0
+              ? '، بينما تم توثيق أحداث المباراة المتاحة من المصادر التاريخية.'
+              : '.'}
+          </p>
+        )
       )}
 
       {/* Timeline: cards, subs, missed penalties (and goals, in order) */}
-      {events.some((e) => !e.kind.includes('goal')) && (
+      {(events.some((e) => !e.kind.includes('goal')) ||
+        data.totals.length > 0) && (
         <Card>
           <h2 className="mb-3 font-bold text-zinc-700">مجريات المباراة</h2>
+          {data.totals.length > 0 && (
+            <p className="mb-3 text-xs text-ink-soft">
+              إجمالي موثّق دون أسماء:{' '}
+              {data.totals.map((t) => (
+                <span key={t.team_id} className="me-3">
+                  {sideOf(t.team_id) === 'home'
+                    ? m.home?.name_ar
+                    : m.away?.name_ar}
+                  {t.yellows != null && (
+                    <>
+                      {' '}
+                      · <span className="ltr-nums">{t.yellows}</span> إنذار
+                    </>
+                  )}
+                  {t.reds != null && (
+                    <>
+                      {' '}
+                      · <span className="ltr-nums">{t.reds}</span> طرد
+                    </>
+                  )}
+                </span>
+              ))}
+            </p>
+          )}
           <div className="mb-2 grid grid-cols-[1fr_auto_1fr] gap-3 text-[11px] font-bold text-ink-soft">
             <span className="truncate text-start">{m.home?.name_ar}</span>
             <span className="w-12" />
@@ -439,7 +537,7 @@ export function MatchDetail() {
 }
 
 function buildTimeline(
-  data: { goals: any[]; apps: any[]; subs: any[]; missed: any[] },
+  data: { goals: any[]; cards: CardRecord[]; subs: any[]; missed: any[] },
   sideOf: (teamId: string) => Side,
 ): TimelineEvent[] {
   const ev: TimelineEvent[] = []
@@ -451,39 +549,43 @@ function buildTimeline(
       side: sideOf(g.team_id),
       kind: g.is_own_goal ? 'own_goal' : g.is_penalty ? 'pen_goal' : 'goal',
       player: g.scorer,
+      decisive: g.decisive,
     })
-  for (const a of data.apps) {
-    const side = sideOf(a.team_id)
-    if (a.yellow_card_minute != null)
-      ev.push({
-        key: `y-${a.id}`,
-        minute: a.yellow_card_minute,
-        stoppage: null,
-        side,
-        kind: 'yellow',
-        player: a.player,
-      })
-    if (a.second_yellow_minute != null)
-      ev.push({
-        key: `y2-${a.id}`,
-        minute: a.second_yellow_minute,
-        stoppage: null,
-        side,
-        kind: 'yellow2',
-        player: a.player,
-      })
-    if (
-      a.red_card_minute != null &&
-      a.red_card_minute !== a.second_yellow_minute
-    )
-      ev.push({
-        key: `r-${a.id}`,
-        minute: a.red_card_minute,
-        stoppage: null,
-        side,
-        kind: 'red',
-        player: a.player,
-      })
+  for (const c of data.cards) {
+    const coach =
+      c.coach_id != null ||
+      c.person_role === 'coach' ||
+      c.person_role === 'staff'
+    ev.push({
+      key: `c-${c.id}`,
+      minute: c.minute,
+      stoppage: c.stoppage_minute,
+      side: c.team_id ? sideOf(c.team_id) : 'home',
+      kind:
+        c.card_type === 'yellow'
+          ? 'yellow'
+          : c.card_type === 'second_yellow'
+            ? 'yellow2'
+            : 'red',
+      player: coach ? c.coach : c.player,
+      linkBase: coach ? '/coaches' : '/players',
+      // Coach cards read "المدرب" when no name is recorded; an unknown
+      // player's card already says so in its label, so no extra note.
+      note: coach
+        ? c.coach
+          ? c.person_role === 'staff'
+            ? 'عضو الجهاز الفني'
+            : 'المدرب'
+          : undefined
+        : c.player_id && c.person_role === 'bench'
+          ? 'من دكة الاحتياط'
+          : undefined,
+      unknownLabel: coach
+        ? c.person_role === 'staff'
+          ? 'عضو الجهاز الفني'
+          : 'المدرب'
+        : 'لاعب غير معروف',
+    })
   }
   for (const s of data.subs)
     ev.push({
@@ -536,14 +638,38 @@ function EventIcon({ kind }: { kind: TimelineEvent['kind'] }) {
   return <span className="text-sm">⚽</span>
 }
 
-function PlayerLink({ p }: { p?: { id?: string; name_ar?: string } | null }) {
-  if (!p?.name_ar) return <span className="text-ink-soft">غير معروف</span>
+function PlayerLink({
+  p,
+  base = '/players',
+  unknown = 'غير معروف',
+}: {
+  p?: { id?: string; name_ar?: string } | null
+  base?: string
+  unknown?: string
+}) {
+  if (!p?.name_ar) return <span className="text-ink-soft">{unknown}</span>
   return p.id ? (
-    <Link to={`/players/${p.id}`} className="hover:text-brand-700">
+    <Link to={`${base}/${p.id}`} className="hover:text-brand-700">
       {p.name_ar}
     </Link>
   ) : (
     <span>{p.name_ar}</span>
+  )
+}
+
+/** Gold / silver badge for a decisive goal (brief §34.6). */
+function DecisiveBadge({ kind }: { kind?: 'golden' | 'silver' | null }) {
+  if (!kind) return null
+  return (
+    <span
+      className={`ms-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+        kind === 'golden'
+          ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-300'
+          : 'bg-zinc-100 text-zinc-700 ring-1 ring-zinc-300'
+      }`}
+    >
+      {kind === 'golden' ? 'هدف ذهبي' : 'هدف فضي'}
+    </span>
   )
 }
 
@@ -568,7 +694,15 @@ function TimelineRow({ e }: { e: TimelineEvent }) {
       <EventIcon kind={e.kind} />
       <div className="min-w-0">
         <p className="truncate font-medium text-ink">
-          <PlayerLink p={e.player} />
+          <PlayerLink
+            p={e.player}
+            base={e.linkBase}
+            unknown={e.unknownLabel ?? 'غير معروف'}
+          />
+          <DecisiveBadge kind={e.decisive} />
+          {e.note && !['sub', 'missed_pen'].includes(e.kind) && (
+            <span className="ms-1 text-[10px] text-ink-soft">({e.note})</span>
+          )}
           {e.kind === 'pen_goal' && (
             <span className="ms-1 text-[10px] text-ink-soft">(جزاء)</span>
           )}
@@ -660,6 +794,7 @@ function GoalColumn({
               />
               <span className="min-w-0 flex-1 truncate text-ink">
                 <PlayerLink p={g.scorer} />
+                <DecisiveBadge kind={g.decisive} />
                 {g.is_penalty && (
                   <span className="ms-1 text-[10px] text-ink-soft">(جزاء)</span>
                 )}
@@ -713,20 +848,44 @@ function LineupCard({
   apps,
   subIn,
   subOut,
+  cardsByPlayer,
+  status,
 }: {
   title?: string
   apps: any[]
   subIn: Map<string, number | null>
   subOut: Map<string, number | null>
+  cardsByPlayer: Map<string, CardRecord[]>
+  status?: string
 }) {
+  const statusLabel = LINEUP_STATUS_OPTIONS.find(
+    (o) => o.value === status,
+  )?.label
+  const incomplete = status && status !== 'complete'
   const starters = apps.filter((a) => a.is_starter)
   const subs = apps.filter((a) => !a.is_starter)
   return (
     <Card>
-      <h3 className="mb-2 font-bold text-zinc-700">{title}</h3>
+      <h3 className="mb-2 flex flex-wrap items-center gap-2 font-bold text-zinc-700">
+        {title}
+        {incomplete && (
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+            {statusLabel ?? 'تشكيلة غير مكتملة'}
+          </span>
+        )}
+      </h3>
+      {apps.length === 0 && (
+        <p className="text-xs text-ink-soft">غير متوفرة لهذا الفريق.</p>
+      )}
       <ul className="flex flex-col gap-1 text-sm">
         {starters.map((a) => (
-          <LineupRow key={a.id} a={a} subIn={subIn} subOut={subOut} />
+          <LineupRow
+            key={a.id}
+            a={a}
+            subIn={subIn}
+            subOut={subOut}
+            cards={cardsByPlayer.get(a.player_id) ?? []}
+          />
         ))}
       </ul>
       {subs.length > 0 && (
@@ -734,7 +893,13 @@ function LineupCard({
           <p className="mt-3 mb-1 text-xs font-medium text-zinc-400">البدلاء</p>
           <ul className="flex flex-col gap-1 text-sm text-zinc-600">
             {subs.map((a) => (
-              <LineupRow key={a.id} a={a} subIn={subIn} subOut={subOut} />
+              <LineupRow
+                key={a.id}
+                a={a}
+                subIn={subIn}
+                subOut={subOut}
+                cards={cardsByPlayer.get(a.player_id) ?? []}
+              />
             ))}
           </ul>
         </>
@@ -747,15 +912,15 @@ function LineupRow({
   a,
   subIn,
   subOut,
+  cards,
 }: {
   a: any
   subIn: Map<string, number | null>
   subOut: Map<string, number | null>
+  cards: CardRecord[]
 }) {
   const inMin = subIn.get(a.player_id)
   const outMin = subOut.get(a.player_id)
-  const directRed =
-    a.red_card_minute != null && a.red_card_minute !== a.second_yellow_minute
   return (
     <li className="flex items-center gap-2">
       <span className="ltr-nums w-6 shrink-0 text-xs text-zinc-400">
@@ -786,28 +951,35 @@ function LineupRow({
         )}
       </span>
       <span className="flex shrink-0 items-center gap-1.5 text-[11px]">
-        {a.yellow_card_minute != null && (
-          <span className="flex items-center gap-0.5" title="إنذار">
-            <span className="inline-block h-3.5 w-2.5 rounded-[2px] bg-amber-400" />
-            <span className="ltr-nums text-ink-soft">
-              {a.yellow_card_minute}'
-            </span>
-          </span>
+        {a.participation === 'squad_only' && (
+          <span className="text-ink-soft">لم يشارك</span>
         )}
-        {a.second_yellow_minute != null && (
-          <span className="flex items-center gap-0.5" title="إنذار ثانٍ وطرد">
-            <EventIcon kind="yellow2" />
-            <span className="ltr-nums text-ink-soft">
-              {a.second_yellow_minute}'
-            </span>
+        {cards.map((c) => (
+          <span
+            key={c.id}
+            className="flex items-center gap-0.5"
+            title={
+              c.card_type === 'yellow'
+                ? 'إنذار'
+                : c.card_type === 'second_yellow'
+                  ? 'إنذار ثانٍ وطرد'
+                  : 'طرد'
+            }
+          >
+            {c.card_type === 'second_yellow' ? (
+              <EventIcon kind="yellow2" />
+            ) : (
+              <span
+                className={`inline-block h-3.5 w-2.5 rounded-[2px] ${
+                  c.card_type === 'yellow' ? 'bg-amber-400' : 'bg-red-500'
+                }`}
+              />
+            )}
+            {c.minute != null && (
+              <span className="ltr-nums text-ink-soft">{c.minute}'</span>
+            )}
           </span>
-        )}
-        {directRed && (
-          <span className="flex items-center gap-0.5" title="طرد">
-            <span className="inline-block h-3.5 w-2.5 rounded-[2px] bg-red-500" />
-            <span className="ltr-nums text-ink-soft">{a.red_card_minute}'</span>
-          </span>
-        )}
+        ))}
         {inMin !== undefined && (
           <span className="ltr-nums text-emerald-600" title="دخل">
             ▲{inMin != null ? `${inMin}'` : ''}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
@@ -18,6 +18,22 @@ import {
   type QuickEntity,
 } from '@/components/QuickCreateModal'
 import { ImageUpload } from '@/components/ImageUpload'
+import {
+  CardsSection,
+  DataStatusSection,
+  DecisionFields,
+  SubstitutionsSection,
+} from './matchEvents'
+import {
+  emptyTotals,
+  legacyDecidedBy,
+  minutesFor,
+  statusPayload,
+  type CardRow,
+  type CardTotals,
+  type DataStatus,
+  type SubEvent,
+} from '@/lib/matchEvents'
 import {
   GROUP_LETTERS,
   KO_ROUNDS,
@@ -52,22 +68,21 @@ interface GoalSlot {
   minuteUnknown: boolean
   isOwnGoal: boolean
   isPenalty: boolean
+  /** Decisive property — independent of how it was scored. */
+  decisive: '' | 'golden' | 'silver'
+  id?: string // goals.id once saved (kept so linked data survives)
 }
 
 interface LineupPlayer {
   key: string
+  id?: string // appearances.id once saved
   playerId: string | null
   shirt: string
   position: string
   isStarter: boolean
   isCaptain: boolean
-  minuteIn: string
-  minuteOut: string
-  minuteUnknown: boolean
-  yellow: string
-  yellow2: string // second yellow (implies a sending-off)
-  red: string // direct red
-  subForId: string | null // for a substitute: the starter they replaced
+  /** Named in the squad but did not take part. */
+  squadOnly?: boolean
 }
 
 interface ShootoutKick {
@@ -130,6 +145,8 @@ type QuickTarget =
   | { kind: 'official'; role: OfficialRole }
   | { kind: 'shootout_player'; rowKey: string }
   | { kind: 'missed_pen_player'; rowKey: string }
+  | { kind: 'card_player'; rowKey: string }
+  | { kind: 'sub_player'; rowKey: string; field: 'outId' | 'inId' }
 
 const draftKeyFor = (userId: string) => `match_draft_${userId}`
 
@@ -223,6 +240,13 @@ export function MatchForm() {
   const [legacyReferee, setLegacyReferee] = useState<string | null>(null)
   const [shootout, setShootout] = useState<ShootoutKick[]>([])
   const [missedPens, setMissedPens] = useState<MissedPen[]>([])
+  const [cards, setCards] = useState<CardRow[]>([])
+  const [cardTotals, setCardTotals] = useState<CardTotals>(emptyTotals)
+  const [subs, setSubs] = useState<SubEvent[]>([])
+  const [dataStatus, setDataStatus] = useState<DataStatus>({})
+  const [decisionMethod, setDecisionMethod] = useState('')
+  const [endedMinute, setEndedMinute] = useState('')
+  const [score90, setScore90] = useState({ home: '', away: '' })
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const [quick, setQuick] = useState<{
@@ -268,6 +292,13 @@ export function MatchForm() {
     setLegacyReferee(null)
     setShootout([])
     setMissedPens([])
+    setCards([])
+    setCardTotals(emptyTotals())
+    setSubs([])
+    setDataStatus({})
+    setDecisionMethod('')
+    setEndedMinute('')
+    setScore90({ home: '', away: '' })
     setLastSavedAt(null)
   }
 
@@ -350,6 +381,13 @@ export function MatchForm() {
   )
   // Players picked in a side's lineup, so shootout / missed-penalty pickers
   // offer that team's squad first. Falls back to everyone when no lineup.
+  const lineupIds = useMemo(
+    () => ({
+      home: lineup.home.map((r) => r.playerId).filter(Boolean) as string[],
+      away: lineup.away.map((r) => r.playerId).filter(Boolean) as string[],
+    }),
+    [lineup],
+  )
   const sideOptions = useMemo(() => {
     const forSide = (side: Side): ComboOption[] => {
       const ids = new Set(
@@ -429,6 +467,12 @@ export function MatchForm() {
       setAwayHt(m.away_score_ht?.toString() ?? '')
       setAttendance(m.attendance?.toString() ?? '')
       setLegacyReferee(m.referee_name ?? null)
+      setDecisionMethod(m.decision_method ?? '')
+      setEndedMinute(m.ended_minute?.toString() ?? '')
+      setScore90({
+        home: m.home_score_90?.toString() ?? '',
+        away: m.away_score_90?.toString() ?? '',
+      })
 
       // Section: national team if either side is one, otherwise by the
       // competition's scope (local vs external), otherwise friendly.
@@ -469,6 +513,8 @@ export function MatchForm() {
           minuteUnknown: g.minute == null,
           isOwnGoal: g.is_own_goal,
           isPenalty: g.is_penalty,
+          decisive: g.decisive ?? '',
+          id: g.id,
         })),
       )
 
@@ -480,6 +526,9 @@ export function MatchForm() {
         { data: offs },
         { data: kicks },
         { data: missed },
+        { data: cardRows },
+        { data: totalRows },
+        { data: statusRows },
       ] = await Promise.all([
         supabase
           .from('appearances')
@@ -510,6 +559,13 @@ export function MatchForm() {
           .select('*')
           .eq('match_id', id!)
           .order('minute', { nullsFirst: false }),
+        supabase
+          .from('match_cards')
+          .select('*')
+          .eq('match_id', id!)
+          .order('minute', { nullsFirst: false }),
+        supabase.from('match_card_totals').select('*').eq('match_id', id!),
+        supabase.from('match_data_status').select('*').eq('match_id', id!),
       ])
       if (!active) return
       const offsMap = emptyOfficials()
@@ -534,32 +590,60 @@ export function MatchForm() {
           outcome: p.outcome ?? '',
         })),
       )
-      const subForByPlayerIn = new Map<string, string>()
-      for (const s of subsData ?? []) {
-        if (s.player_in_id)
-          subForByPlayerIn.set(s.player_in_id, s.player_out_id)
-      }
-      const toRow = (a: Record<string, unknown>): LineupPlayer => {
-        const y2 = a.second_yellow_minute as number | null
-        const red = a.red_card_minute as number | null
-        return {
-          key: `db-${a.id}`,
-          playerId: a.player_id as string,
-          shirt: (a.shirt_number as number | null)?.toString() ?? '',
-          position: (a.position as string | null) ?? '',
-          isStarter: a.is_starter as boolean,
-          isCaptain: Boolean(a.is_captain),
-          minuteIn: (a.minute_in as number | null)?.toString() ?? '',
-          minuteOut: (a.minute_out as number | null)?.toString() ?? '',
-          minuteUnknown: a.participated_minute_unknown as boolean,
-          yellow: (a.yellow_card_minute as number | null)?.toString() ?? '',
-          yellow2: y2?.toString() ?? '',
-          // A second-yellow sending-off is stored with red = second yellow;
-          // only show the red chip for a direct red.
-          red: red != null && red !== y2 ? red.toString() : '',
-          subForId: subForByPlayerIn.get(a.player_id as string) ?? null,
+      const sideOf = (teamId: string | null): 'home' | 'away' =>
+        teamId === m.away_team_id ? 'away' : 'home'
+      setSubs(
+        (subsData ?? []).map((x) => ({
+          key: `db-${x.id}`,
+          id: x.id,
+          side: sideOf(x.team_id),
+          minute: x.minute?.toString() ?? '',
+          outId: x.player_out_id,
+          inId: x.player_in_id,
+        })),
+      )
+      setCards(
+        (cardRows ?? []).map((c): CardRow => ({
+          key: `db-${c.id}`,
+          id: c.id,
+          side: sideOf(c.team_id),
+          who:
+            c.coach_id || c.person_role === 'coach'
+              ? 'coach'
+              : c.player_id
+                ? 'player'
+                : 'unknown',
+          playerId: c.player_id,
+          coachId: c.coach_id,
+          cardType: c.card_type,
+          minute: c.minute?.toString() ?? '',
+          role: c.person_role ?? 'unknown',
+          reason: c.reason ?? '',
+        })),
+      )
+      const totals = emptyTotals()
+      for (const t of totalRows ?? [])
+        totals[sideOf(t.team_id)] = {
+          yellows: t.yellows?.toString() ?? '',
+          reds: t.reds?.toString() ?? '',
         }
-      }
+      setCardTotals(totals)
+      const ds: DataStatus = {}
+      for (const r of statusRows ?? [])
+        ds[
+          r.data_type === 'lineup' ? `lineup:${sideOf(r.team_id)}` : r.data_type
+        ] = r.status
+      setDataStatus(ds)
+      const toRow = (a: Record<string, unknown>): LineupPlayer => ({
+        key: `db-${a.id}`,
+        id: a.id as string,
+        playerId: a.player_id as string,
+        shirt: (a.shirt_number as number | null)?.toString() ?? '',
+        position: (a.position as string | null) ?? '',
+        isStarter: a.is_starter as boolean,
+        isCaptain: Boolean(a.is_captain),
+        squadOnly: a.participation === 'squad_only',
+      })
       setLineup({
         home: (apps ?? [])
           .filter((a) => a.team_id === m.home_team_id)
@@ -581,6 +665,20 @@ export function MatchForm() {
       active = false
     }
   }, [id, isEdit])
+
+  // ---- a golden/silver goal suggests the decision method (never forced) ----
+  const suggestedFor = useRef('')
+  useEffect(() => {
+    const kind = goals.some((g) => g.decisive === 'golden')
+      ? 'golden'
+      : goals.some((g) => g.decisive === 'silver')
+        ? 'silver'
+        : ''
+    // Suggest once per newly marked goal; clearing the method stays cleared.
+    if (!kind || suggestedFor.current === kind) return
+    suggestedFor.current = kind
+    setDecisionMethod((m) => m || `${kind}_goal`)
+  }, [goals])
 
   // ---- suggest the round type from the competition (league → دوري…) ----
   useEffect(() => {
@@ -652,6 +750,13 @@ export function MatchForm() {
         officials,
         shootout,
         missedPens,
+        cards,
+        cardTotals,
+        subs,
+        dataStatus,
+        decisionMethod,
+        endedMinute,
+        score90,
       }
       const hasContent = homeTeamId || awayTeamId || matchDate
       if (hasContent) {
@@ -693,6 +798,13 @@ export function MatchForm() {
     officials,
     shootout,
     missedPens,
+    cards,
+    cardTotals,
+    subs,
+    dataStatus,
+    decisionMethod,
+    endedMinute,
+    score90,
   ])
 
   function restoreDraft() {
@@ -729,6 +841,13 @@ export function MatchForm() {
     setOfficials({ ...emptyOfficials(), ...(d.officials ?? {}) })
     setShootout(d.shootout ?? [])
     setMissedPens(d.missedPens ?? [])
+    setCards(d.cards ?? [])
+    setCardTotals(d.cardTotals ?? emptyTotals())
+    setSubs(d.subs ?? [])
+    setDataStatus(d.dataStatus ?? {})
+    setDecisionMethod(d.decisionMethod ?? '')
+    setEndedMinute(d.endedMinute ?? '')
+    setScore90(d.score90 ?? { home: '', away: '' })
     setDraftFound(null)
   }
   function discardDraft() {
@@ -768,6 +887,14 @@ export function MatchForm() {
     } else if (t.kind === 'shootout_player') {
       setShootout((prev) =>
         prev.map((k) => (k.key === t.rowKey ? { ...k, playerId: newId } : k)),
+      )
+    } else if (t.kind === 'card_player') {
+      setCards((prev) =>
+        prev.map((c) => (c.key === t.rowKey ? { ...c, playerId: newId } : c)),
+      )
+    } else if (t.kind === 'sub_player') {
+      setSubs((prev) =>
+        prev.map((x) => (x.key === t.rowKey ? { ...x, [t.field]: newId } : x)),
       )
     } else if (t.kind === 'missed_pen_player') {
       setMissedPens((prev) =>
@@ -842,6 +969,8 @@ export function MatchForm() {
           is_own_goal: g.isOwnGoal,
           is_penalty: !g.isOwnGoal && g.isPenalty,
           goal_type: g.isOwnGoal ? 'own_goal' : g.isPenalty ? 'penalty' : null,
+          decisive: g.decisive || null,
+          id: g.id ?? null,
         }
       })
 
@@ -864,15 +993,81 @@ export function MatchForm() {
         (o) => ({ role: o.role, referee_id: officials[o.role] }),
       )
 
-      const { appearanceRows, substitutionRows } = buildLineupPayload(
-        lineup,
-        homeTeamId!,
-        awayTeamId!,
-        extraTime ? 120 : 90,
-      )
-
       const hasPens = homePens !== '' && awayPens !== ''
-      const decidedBy = hasPens ? 'penalties' : extraTime ? 'extra_time' : null
+      const decidedBy = legacyDecidedBy(decisionMethod, hasPens, extraTime)
+
+      // Minutes only where known (never an assumed 90): came on / went off
+      // from the substitutions list, sending-off from the cards list, and the
+      // full match only when that team's substitutions are marked complete.
+      const end =
+        numOrNull(endedMinute) ??
+        (['golden_goal', 'silver_goal'].includes(decisionMethod)
+          ? null
+          : extraTime
+            ? 120
+            : 90)
+      const appearanceRows: Record<string, unknown>[] = []
+      for (const side of ['home', 'away'] as Side[]) {
+        const subsIn = new Map<string, number | null>()
+        const subsOut = new Map<string, number | null>()
+        for (const x of subs.filter((x) => x.side === side)) {
+          if (x.inId) subsIn.set(x.inId, numOrNull(x.minute))
+          if (x.outId) subsOut.set(x.outId, numOrNull(x.minute))
+        }
+        const sentOff = new Map<string, number | null>()
+        for (const c of cards.filter((c) => c.side === side && c.playerId))
+          if (c.cardType !== 'yellow')
+            sentOff.set(c.playerId!, numOrNull(c.minute))
+        const st = dataStatus.substitutions
+        const subsComplete = st === 'complete' || st === 'none_confirmed'
+        for (const r of lineup[side]) {
+          if (!r.playerId) continue
+          const t = minutesFor(r, {
+            subsIn,
+            subsOut,
+            sentOff,
+            subsComplete,
+            matchEnd: end,
+          })
+          appearanceRows.push({
+            id: r.id ?? null,
+            team_id: teamOf(side),
+            player_id: r.playerId,
+            is_starter: r.isStarter,
+            is_captain: r.isCaptain,
+            participation: r.squadOnly
+              ? 'squad_only'
+              : r.isStarter
+                ? 'starter'
+                : 'substitute',
+            shirt_number: r.shirt || null,
+            position: r.position || null,
+            minute_in: t.minuteIn,
+            minute_out: t.minuteOut,
+            minutes_played: t.minutes,
+            participated_minute_unknown: !r.squadOnly && t.minutes == null,
+          })
+        }
+      }
+      const substitutionRows = subs
+        .filter((x) => x.inId || x.outId)
+        .map((x) => ({
+          id: x.id ?? null,
+          team_id: teamOf(x.side),
+          minute: numOrNull(x.minute),
+          player_out_id: x.outId,
+          player_in_id: x.inId,
+        }))
+      const cardRowsOut = cards.map((c) => ({
+        id: c.id ?? null,
+        team_id: teamOf(c.side),
+        player_id: c.who === 'player' ? c.playerId : null,
+        coach_id: c.who === 'coach' ? c.coachId : null,
+        card_type: c.cardType,
+        minute: numOrNull(c.minute),
+        person_role: c.who === 'coach' ? 'coach' : c.role,
+        reason: c.reason || null,
+      }))
 
       const payload = {
         id: id ?? null,
@@ -893,6 +1088,10 @@ export function MatchForm() {
           attendance: numOrNull(attendance),
           referee_name: legacyReferee,
           decided_by: decidedBy,
+          decision_method: decisionMethod || null,
+          ended_minute: numOrNull(endedMinute),
+          home_score_90: numOrNull(score90.home),
+          away_score_90: numOrNull(score90.away),
           stadium_id: stadiumId,
           is_neutral_venue: isNeutral,
           home_coach_id: homeCoachId,
@@ -910,6 +1109,13 @@ export function MatchForm() {
         goals: goalRows,
         appearances: appearanceRows,
         substitutions: substitutionRows,
+        cards: cardRowsOut,
+        card_totals: (['home', 'away'] as Side[]).map((side) => ({
+          team_id: teamOf(side),
+          yellows: numOrNull(cardTotals[side].yellows),
+          reds: numOrNull(cardTotals[side].reds),
+        })),
+        data_status: statusPayload(dataStatus, homeTeamId!, awayTeamId!),
         officials: officialRows,
         shootout: hasPens ? shootoutRows : [],
         missed_penalties: status === 'played' ? missedRows : [],
@@ -968,6 +1174,35 @@ export function MatchForm() {
     warnings.push(`تشكيلة الضيف تحتوي على ${awayStarters} أساسيين فقط.`)
   if (sourceLinks.filter((s) => s.sourceId).length === 0)
     warnings.push('لا يوجد مصدر مرفق بهذه المباراة.')
+  // Events after a golden goal: a review note only — discipline after the
+  // final whistle is legitimate, so nothing is blocked or removed.
+  const golden = goals.find((g) => g.decisive === 'golden' && g.minute !== '')
+  if (golden) {
+    const gm = Number(golden.minute)
+    const later =
+      goals.filter((g) => g !== golden && Number(g.minute) > gm).length +
+      subs.filter((x) => Number(x.minute) > gm).length
+    if (later > 0)
+      warnings.push(
+        `${later} حدث مسجّل بعد الهدف الذهبي (د ${gm}) — للمراجعة فقط، لا يمنع الحفظ.`,
+      )
+  }
+  if (goals.filter((g) => g.decisive === 'golden').length > 1)
+    warnings.push('أكثر من هدف ذهبي في المباراة نفسها.')
+  for (const side of ['home', 'away'] as const) {
+    if (lineupIds[side].length === 0) continue
+    const outside = cards.filter(
+      (c) =>
+        c.side === side &&
+        c.who === 'player' &&
+        c.playerId &&
+        !lineupIds[side].includes(c.playerId),
+    ).length
+    if (outside > 0)
+      warnings.push(
+        `${outside} بطاقة للاعب غير موجود في تشكيلة ${side === 'home' ? homeTeamName : awayTeamName} — للمراجعة فقط.`,
+      )
+  }
   const goalsMissingScorer = goals.filter((g) => !g.scorerId).length
   if (goalsMissingScorer > 0)
     warnings.push(`${goalsMissingScorer} هدف بلا هدّاف معروف.`)
@@ -1224,7 +1459,7 @@ export function MatchForm() {
 
             {status === 'played' && (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <Field label="وقت إضافي" hint="تُحتسب الدقائق حتى 120">
+                <Field label="وقت إضافي">
                   <label className="flex min-h-11 items-center gap-2 text-sm">
                     <input
                       type="checkbox"
@@ -1256,6 +1491,29 @@ export function MatchForm() {
                   />
                 </Field>
               </div>
+            )}
+
+            {status === 'played' && (
+              <DecisionFields
+                method={decisionMethod}
+                onMethod={setDecisionMethod}
+                endedMinute={endedMinute}
+                onEndedMinute={setEndedMinute}
+                score90={score90}
+                onScore90={setScore90}
+                showScore90={
+                  extraTime ||
+                  [
+                    'golden_goal',
+                    'silver_goal',
+                    'extra_time',
+                    'penalties',
+                  ].includes(decisionMethod)
+                }
+                homeName={homeTeamName}
+                awayName={awayTeamName}
+                hint="مستقلة عن النتيجة؛ تأهل بالمجموع أو بالأهداف خارج الأرض يُحدَّد هنا"
+              />
             )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_160px]">
@@ -1409,9 +1667,11 @@ export function MatchForm() {
 
         {
           <Card>
-            <h2 className="mb-3 font-bold text-zinc-700">
-              التشكيلة والتبديلات
-            </h2>
+            <h2 className="mb-1 font-bold text-zinc-700">التشكيلة</h2>
+            <p className="mb-3 text-xs text-ink-soft">
+              اختيارية — الأهداف والبطاقات والتبديلات تُسجَّل في أقسامها دون
+              الحاجة إليها.
+            </p>
             <div className="flex flex-col gap-6">
               <LineupSide
                 title={`تشكيلة ${homeTeamName}`}
@@ -1470,6 +1730,51 @@ export function MatchForm() {
                 />
               ))}
             </div>
+          </Card>
+        )}
+
+        {status === 'played' && (
+          <Card>
+            <h2 className="mb-3 font-bold text-zinc-700">البطاقات</h2>
+            <CardsSection
+              rows={cards}
+              onChange={setCards}
+              homeName={homeTeamName}
+              awayName={awayTeamName}
+              playerOptions={playerOptions}
+              coachOptions={coachOptions}
+              lineupIds={lineupIds}
+              totals={cardTotals}
+              onTotals={setCardTotals}
+              onAddPlayer={(rowKey, term) =>
+                setQuick({
+                  entity: 'player',
+                  target: { kind: 'card_player', rowKey },
+                  term,
+                })
+              }
+            />
+          </Card>
+        )}
+
+        {status === 'played' && (
+          <Card>
+            <h2 className="mb-3 font-bold text-zinc-700">التبديلات</h2>
+            <SubstitutionsSection
+              rows={subs}
+              onChange={setSubs}
+              homeName={homeTeamName}
+              awayName={awayTeamName}
+              playerOptions={playerOptions}
+              lineupIds={lineupIds}
+              onAddPlayer={(rowKey, field, term) =>
+                setQuick({
+                  entity: 'player',
+                  target: { kind: 'sub_player', rowKey, field },
+                  term,
+                })
+              }
+            />
           </Card>
         )}
 
@@ -1549,6 +1854,16 @@ export function MatchForm() {
             onAddSource={(term) =>
               setQuick({ entity: 'source', target: { kind: 'source' }, term })
             }
+          />
+        </Card>
+
+        <Card>
+          <h2 className="mb-3 font-bold text-zinc-700">حالة اكتمال البيانات</h2>
+          <DataStatusSection
+            value={dataStatus}
+            onChange={setDataStatus}
+            homeName={homeTeamName}
+            awayName={awayTeamName}
           />
         </Card>
 
@@ -1778,6 +2093,28 @@ function GoalColumn({
                 />
                 ضربة جزاء
               </label>
+              <label className="flex items-center gap-1">
+                خاصية الهدف:
+                <select
+                  value={g.decisive}
+                  onChange={(e) =>
+                    patch(g.key, {
+                      decisive: e.target.value as GoalSlot['decisive'],
+                    })
+                  }
+                  className={`min-h-7 rounded-md border px-1 text-xs outline-none ${
+                    g.decisive === 'golden'
+                      ? 'border-amber-400 bg-amber-50 text-amber-800'
+                      : g.decisive === 'silver'
+                        ? 'border-zinc-400 bg-zinc-100 text-zinc-700'
+                        : 'border-zinc-300 bg-white'
+                  }`}
+                >
+                  <option value="">عادي</option>
+                  <option value="golden">هدف ذهبي</option>
+                  <option value="silver">هدف فضي</option>
+                </select>
+              </label>
             </div>
           </div>
         ))}
@@ -1825,14 +2162,6 @@ function LineupSide({
   function addSub() {
     onChange([...rows, blankLineupPlayer(false)])
   }
-
-  // Starters with a chosen player become "came on for" options for subs.
-  const starterOptions: ComboOption[] = starters
-    .filter((r) => r.playerId)
-    .map((r) => {
-      const p = playerOptions.find((o) => o.id === r.playerId)
-      return { id: r.playerId as string, label: p?.label ?? '—' }
-    })
 
   const filled = starters.filter((r) => r.playerId).length
   return (
@@ -1892,7 +2221,6 @@ function LineupSide({
                   key={r.key}
                   row={r}
                   playerOptions={playerOptions}
-                  starterOptions={starterOptions}
                   onPatch={(u) => patch(r.key, u)}
                   onRemove={() => remove(r.key)}
                   onAddPlayer={(term) => onAddPlayer(r.key, term)}
@@ -1971,7 +2299,6 @@ function StarterRow({
       >
         C
       </button>
-      <CardChips row={row} onPatch={onPatch} />
       {/* Remove */}
       <button
         type="button"
@@ -1988,170 +2315,56 @@ function StarterRow({
 function SubRow({
   row,
   playerOptions,
-  starterOptions,
   onPatch,
   onRemove,
   onAddPlayer,
 }: {
   row: LineupPlayer
   playerOptions: ComboOption[]
-  starterOptions: ComboOption[]
   onPatch: (u: Partial<LineupPlayer>) => void
   onRemove: () => void
   onAddPlayer: (term: string) => void
 }) {
   return (
-    <div className="group rounded-lg border border-dashed border-line bg-white p-2">
-      <div className="flex items-center gap-2">
-        {/* Minute + arrow */}
-        <div className="flex shrink-0 items-center gap-1">
-          <input
-            dir="ltr"
-            placeholder="د"
-            disabled={row.minuteUnknown}
-            value={row.minuteIn}
-            onChange={(e) => onPatch({ minuteIn: e.target.value })}
-            className="ltr-nums h-9 w-12 rounded-md border border-line bg-white text-center text-xs font-semibold outline-none focus:border-brand-500 disabled:opacity-40"
-          />
-          <span className="text-brand-500" aria-hidden>
-            ↑
-          </span>
-        </div>
-        {/* Player */}
-        <div className="min-w-0 flex-1">
-          <Combobox
-            options={playerOptions}
-            value={row.playerId}
-            onChange={(v) => onPatch({ playerId: v })}
-            placeholder="اللاعب البديل…"
-            addNewLabel="إضافة لاعب"
-            onAddNew={onAddPlayer}
-          />
-        </div>
-        {/* Sub-for */}
-        <div className="min-w-0 flex-1">
-          <Combobox
-            options={starterOptions}
-            value={row.subForId}
-            onChange={(v) => onPatch({ subForId: v })}
-            placeholder="بديلًا لـ…"
-          />
-        </div>
-        <button
-          type="button"
-          onClick={onRemove}
-          className="shrink-0 rounded-md p-1.5 text-ink-soft opacity-0 hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
-          aria-label="حذف"
-        >
-          ✕
-        </button>
-      </div>
-      <div className="mt-1 flex flex-wrap items-center gap-3 px-1 text-[11px] text-ink-soft">
-        <div className="flex items-center gap-1">
-          <PositionSelect
-            value={row.position}
-            onChange={(v) => onPatch({ position: v })}
-          />
-        </div>
-        <label className="flex items-center gap-1">
-          <input
-            type="checkbox"
-            checked={row.minuteUnknown}
-            onChange={(e) => onPatch({ minuteUnknown: e.target.checked })}
-          />
-          دقيقة غير معروفة
-        </label>
-        <span className="ms-auto flex items-center gap-1">
-          <CardChips row={row} onPatch={onPatch} />
-        </span>
-      </div>
-    </div>
-  )
-}
-
-/** Yellow, second yellow (shown once a yellow exists) and direct red. */
-function CardChips({
-  row,
-  onPatch,
-}: {
-  row: LineupPlayer
-  onPatch: (u: Partial<LineupPlayer>) => void
-}) {
-  return (
-    <>
-      <CardChip
-        color="yellow"
-        value={row.yellow}
-        onChange={(v) =>
-          onPatch(v === '' ? { yellow: '', yellow2: '' } : { yellow: v })
-        }
-      />
-      {row.yellow !== '' && (
-        <CardChip
-          color="yellow2"
-          value={row.yellow2}
-          onChange={(v) => onPatch({ yellow2: v })}
-        />
-      )}
-      <CardChip
-        color="red"
-        value={row.red}
-        onChange={(v) => onPatch({ red: v })}
-      />
-    </>
-  )
-}
-
-/** Compact card chip: click to enable, then set minute. */
-function CardChip({
-  color,
-  value,
-  onChange,
-}: {
-  color: 'yellow' | 'yellow2' | 'red'
-  value: string
-  onChange: (v: string) => void
-}) {
-  const active = value !== ''
-  const label = {
-    yellow: 'بطاقة صفراء',
-    yellow2: 'إنذار ثانٍ (طرد)',
-    red: 'بطاقة حمراء مباشرة',
-  }[color]
-  const cls =
-    color === 'red'
-      ? active
-        ? 'bg-red-500 text-white'
-        : 'bg-ground text-ink-soft hover:bg-red-100'
-      : active
-        ? 'bg-amber-400 text-white'
-        : 'bg-ground text-ink-soft hover:bg-amber-100'
-  // The second-yellow chip carries a red corner so it reads as "2Y → off".
-  const y2Mark =
-    color === 'yellow2'
-      ? 'relative after:absolute after:end-0 after:top-0 after:size-2 after:rounded-bl-sm after:bg-red-500'
-      : ''
-  if (active) {
-    return (
+    <div className="group flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-line bg-white p-2">
       <input
         dir="ltr"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={(e) => e.target.value === '' && onChange('')}
-        title={label}
-        aria-label={label}
-        className={`ltr-nums h-7 w-10 shrink-0 rounded-md text-center text-xs font-bold outline-none ${cls}`}
+        placeholder="#"
+        value={row.shirt}
+        onChange={(e) => onPatch({ shirt: e.target.value })}
+        className="ltr-nums h-9 w-12 shrink-0 rounded-md border border-line bg-white text-center text-sm font-semibold outline-none focus:border-brand-500"
       />
-    )
-  }
-  return (
-    <button
-      type="button"
-      onClick={() => onChange('0')}
-      title={`إضافة ${label}`}
-      className={`h-7 w-5 shrink-0 rounded-sm text-[10px] ${cls} ${y2Mark}`}
-      aria-label={label}
-    />
+      <div className="min-w-0 flex-1">
+        <Combobox
+          options={playerOptions}
+          value={row.playerId}
+          onChange={(v) => onPatch({ playerId: v })}
+          placeholder="لاعب احتياطي…"
+          addNewLabel="إضافة لاعب"
+          onAddNew={onAddPlayer}
+        />
+      </div>
+      <PositionSelect
+        value={row.position}
+        onChange={(v) => onPatch({ position: v })}
+      />
+      <label className="flex items-center gap-1 text-[11px] text-ink-soft">
+        <input
+          type="checkbox"
+          checked={Boolean(row.squadOnly)}
+          onChange={(e) => onPatch({ squadOnly: e.target.checked })}
+        />
+        لم يشارك
+      </label>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="shrink-0 rounded-md p-1.5 text-ink-soft opacity-0 hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
+        aria-label="حذف"
+      >
+        ✕
+      </button>
+    </div>
   )
 }
 
@@ -2398,99 +2611,9 @@ function blankLineupPlayer(isStarter: boolean): LineupPlayer {
     position: '',
     isStarter,
     isCaptain: false,
-    minuteIn: '',
-    minuteOut: '',
-    minuteUnknown: false,
-    yellow: '',
-    yellow2: '',
-    red: '',
-    subForId: null,
   }
 }
 
-/** Convert the lineup UI state into appearances + substitutions rows. */
-function buildLineupPayload(
-  lineup: Lineup,
-  homeTeamId: string,
-  awayTeamId: string,
-  matchMinutes: number, // 90, or 120 when the match went to extra time
-) {
-  const appearanceRows: Record<string, unknown>[] = []
-  const substitutionRows: Record<string, unknown>[] = []
-
-  // When each player left the pitch: a substitute coming on for a starter means
-  // that starter went off at the sub's entry minute.
-  const offAt = new Map<string, number>()
-  for (const side of ['home', 'away'] as Side[]) {
-    for (const r of lineup[side]) {
-      if (!r.isStarter && r.subForId) {
-        const min = numOrNull(r.minuteIn)
-        if (min != null) offAt.set(r.subForId, min)
-      }
-    }
-  }
-
-  for (const side of ['home', 'away'] as Side[]) {
-    const teamId = side === 'home' ? homeTeamId : awayTeamId
-    for (const r of lineup[side]) {
-      if (!r.playerId) continue
-
-      // A sending-off (second yellow or direct red) ends the player's match.
-      const secondYellow = numOrNull(r.yellow2)
-      const red = numOrNull(r.red) ?? secondYellow
-      const leftAt = (fallback: number) => {
-        const sub = offAt.get(r.playerId!)
-        const out = sub ?? fallback
-        return red != null ? Math.min(out, red) : out
-      }
-
-      // Auto-calculate minutes (spec §38). Unknown participation stays null.
-      let minuteIn: number | null
-      let minuteOut: number | null
-      let minutesPlayed: number | null
-      if (r.minuteUnknown) {
-        minuteIn = null
-        minuteOut = null
-        minutesPlayed = null
-      } else if (r.isStarter) {
-        minuteIn = 0
-        minuteOut = leftAt(matchMinutes)
-        minutesPlayed = minuteOut - minuteIn
-      } else {
-        minuteIn = numOrNull(r.minuteIn)
-        minuteOut = leftAt(matchMinutes)
-        minutesPlayed =
-          minuteIn != null ? Math.max(0, minuteOut - minuteIn) : null
-      }
-
-      appearanceRows.push({
-        team_id: teamId,
-        player_id: r.playerId,
-        is_starter: r.isStarter,
-        is_captain: r.isCaptain,
-        shirt_number: r.shirt || null,
-        position: r.position || null,
-        minute_in: minuteIn,
-        minute_out: minuteOut,
-        minutes_played: minutesPlayed,
-        participated_minute_unknown: r.minuteUnknown,
-        yellow_card_minute: r.yellow || null,
-        second_yellow_minute: secondYellow,
-        red_card_minute: red,
-      })
-      // A substitute linked to a starter creates a substitution row.
-      if (!r.isStarter && r.subForId) {
-        substitutionRows.push({
-          team_id: teamId,
-          minute: r.minuteIn || null,
-          player_out_id: r.subForId,
-          player_in_id: r.playerId,
-        })
-      }
-    }
-  }
-  return { appearanceRows, substitutionRows }
-}
 function resize(current: GoalSlot[], target: number, side: Side): GoalSlot[] {
   if (current.length === target) return current
   if (current.length > target) return current.slice(0, target)
@@ -2504,6 +2627,7 @@ function resize(current: GoalSlot[], target: number, side: Side): GoalSlot[] {
       minuteUnknown: false,
       isOwnGoal: false,
       isPenalty: false,
+      decisive: '',
     })
   }
   return next

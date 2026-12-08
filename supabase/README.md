@@ -35,6 +35,7 @@ order (0001 → 0007).
 | 0014 | Match details: `referees` + `match_officials`, captain flag, `shootout_kicks`, `missed_penalties`; `save_match` writes them |
 | 0015 | `fifa_rankings` (world / confederation / Arab rank per release) + `countries.continent` |
 | 0016 | All countries (ISO 3166-1 + Kosovo + England/Scotland/Wales/N. Ireland) with Arabic names, flags, continents |
+| 0017 | Golden/silver goals, decision method, end minute, 90-min score; `match_cards` + `match_card_totals` (cards without lineups); `match_data_status`; `competition_rules`; `appearances.participation`; `save_match` keeps child ids. Undo: `supabase/0017_down.sql`. Tested with `supabase/local-test/` |
 
 ## Schema fixes applied on top of the spec
 

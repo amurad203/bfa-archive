@@ -15,6 +15,16 @@ import {
 } from './stats'
 import { TEAM_MATCH_COLS, coachSpells, type TeamMatch } from './teamData'
 import { loadRankings, movements, releaseLabel, type Ranking } from './rankings'
+import {
+  isPlayerCard,
+  isSendingOff,
+  isYellow,
+  loadCards,
+  provesParticipation,
+  teamCardsByMatch,
+  type CardRecord,
+  type CardTotal,
+} from './cards'
 
 // ---------------------------------------------------------------------------
 // Data
@@ -33,9 +43,7 @@ interface RApp {
   is_starter: boolean
   minute_in: number | null
   minutes_played: number | null
-  yellow_card_minute: number | null
-  second_yellow_minute: number | null
-  red_card_minute: number | null
+  participation: string | null
   player: {
     id: string
     name_ar: string
@@ -51,6 +59,7 @@ interface RGoal {
   stoppage_minute: number | null
   is_penalty: boolean
   is_own_goal: boolean
+  decisive: 'golden' | 'silver' | null
   scorer: { id: string; name_ar: string; position: string | null } | null
 }
 interface RSub {
@@ -89,6 +98,10 @@ export interface RecordData {
   subs: RSub[]
   missed: RMissed[]
   officials: ROfficial[]
+  cards: CardRecord[]
+  cardTotals: CardTotal[]
+  /** match id → card data status ('complete', 'none_confirmed', …) */
+  cardStatus: Map<string, string>
 }
 
 export async function loadRecordData(team: string): Promise<RecordData> {
@@ -130,42 +143,54 @@ export async function loadRecordData(team: string): Promise<RecordData> {
       subs: [],
       missed: [],
       officials: [],
+      cards: [],
+      cardTotals: [],
+      cardStatus: new Map(),
     }
-  const [apps, goals, subs, missed, officials] = await Promise.all([
-    fetchIn<RApp>(
-      'appearances',
-      'match_id, player_id, is_starter, minute_in, minutes_played, yellow_card_minute, second_yellow_minute, red_card_minute, player:player_id(id, name_ar, date_of_birth, position)',
-      'match_id',
-      ids,
-      (q) => q.is('deleted_at', null).eq('team_id', team),
-    ),
-    fetchIn<RGoal>(
-      'goals',
-      'match_id, team_id, scorer_player_id, minute, stoppage_minute, is_penalty, is_own_goal, scorer:scorer_player_id(id, name_ar, position)',
-      'match_id',
-      ids,
-      (q) => q.is('deleted_at', null),
-    ),
-    fetchIn<RSub>(
-      'substitutions',
-      'match_id, team_id, minute, player_in_id, player_out_id, inp:player_in_id(id, name_ar), out:player_out_id(id, name_ar)',
-      'match_id',
-      ids,
-      (q) => q.is('deleted_at', null).eq('team_id', team),
-    ),
-    fetchIn<RMissed>(
-      'missed_penalties',
-      'match_id, team_id, minute, player:player_id(id, name_ar)',
-      'match_id',
-      ids,
-    ),
-    fetchIn<ROfficial>(
-      'match_officials',
-      'match_id, role, referee:referee_id(id, name_ar, nationality_country_code, country:nationality_country_code(name_ar))',
-      'match_id',
-      ids,
-    ),
-  ])
+  const [apps, goals, subs, missed, officials, cardData, statusRows] =
+    await Promise.all([
+      fetchIn<RApp>(
+        'appearances',
+        'match_id, player_id, is_starter, minute_in, minutes_played, participation, player:player_id(id, name_ar, date_of_birth, position)',
+        'match_id',
+        ids,
+        (q) => q.is('deleted_at', null).eq('team_id', team),
+      ),
+      fetchIn<RGoal>(
+        'goals',
+        'match_id, team_id, scorer_player_id, minute, stoppage_minute, is_penalty, is_own_goal, decisive, scorer:scorer_player_id(id, name_ar, position)',
+        'match_id',
+        ids,
+        (q) => q.is('deleted_at', null),
+      ),
+      fetchIn<RSub>(
+        'substitutions',
+        'match_id, team_id, minute, player_in_id, player_out_id, inp:player_in_id(id, name_ar), out:player_out_id(id, name_ar)',
+        'match_id',
+        ids,
+        (q) => q.is('deleted_at', null).eq('team_id', team),
+      ),
+      fetchIn<RMissed>(
+        'missed_penalties',
+        'match_id, team_id, minute, player:player_id(id, name_ar)',
+        'match_id',
+        ids,
+      ),
+      fetchIn<ROfficial>(
+        'match_officials',
+        'match_id, role, referee:referee_id(id, name_ar, nationality_country_code, country:nationality_country_code(name_ar))',
+        'match_id',
+        ids,
+      ),
+      loadCards(ids),
+      fetchIn<{ match_id: string; status: string }>(
+        'match_data_status',
+        'match_id, status',
+        'match_id',
+        ids,
+        (q) => q.eq('data_type', 'cards'),
+      ).catch(() => [] as { match_id: string; status: string }[]),
+    ])
   return {
     team,
     rankings,
@@ -176,6 +201,9 @@ export async function loadRecordData(team: string): Promise<RecordData> {
     subs,
     missed,
     officials,
+    cards: cardData.cards,
+    cardTotals: cardData.totals,
+    cardStatus: new Map(statusRows.map((r) => [r.match_id, r.status])),
   }
 }
 
@@ -450,20 +478,21 @@ export function computeRecords(data: RecordData): Category[] {
   const venueFilter = (v: VenueId) => (m: MatchRow) =>
     v === 'all' || venueOf(m, T) === v
 
-  // Cards per match for T (from lineups).
-  const cards = new Map<string, { y: number; r: number }>()
-  for (const a of data.apps) {
-    const c = cards.get(a.match_id) ?? { y: 0, r: 0 }
-    if (a.yellow_card_minute != null) c.y++
-    if (a.second_yellow_minute != null) c.y++
-    if (a.red_card_minute != null || a.second_yellow_minute != null) c.r++
-    cards.set(a.match_id, c)
-  }
+  // Cards per match for T: documented team total where one exists, else
+  // the team's individual player cards (never both).
+  const cards = teamCardsByMatch(data.cards, data.cardTotals, T)
+  const myCards = data.cards.filter(
+    (c) => c.team_id === T && isPlayerCard(c) && byId.has(c.match_id),
+  )
   const myGoals = data.goals.filter(
     (g) => g.team_id === T && byId.has(g.match_id),
   )
   const scorerGoals = myGoals.filter((g) => !g.is_own_goal && g.scorer)
-  const lineupMatches = new Set(data.apps.map((a) => a.match_id))
+  const lineupMatches = new Set(
+    data.apps
+      .filter((a) => a.participation !== 'squad_only')
+      .map((a) => a.match_id),
+  )
 
   // Player participation = lineup ∪ scored.
   interface P {
@@ -514,9 +543,14 @@ export function computeRecords(data: RecordData): Category[] {
     data.subs.map((s) => `${s.match_id}:${s.player_out_id}`),
   )
   const seen = new Set<string>()
+  const sentOffIn = new Set(
+    myCards
+      .filter((c) => c.player_id && isSendingOff(c))
+      .map((c) => `${c.match_id}:${c.player_id}`),
+  )
   for (const a of data.apps) {
     const m = byId.get(a.match_id)
-    if (!m || !a.player) continue
+    if (!m || !a.player || a.participation === 'squad_only') continue
     const p = pOf(
       a.player.id,
       a.player.name_ar,
@@ -531,12 +565,35 @@ export function computeRecords(data: RecordData): Category[] {
     else p.subIn++
     const off = subbedOff.has(`${m.id}:${p.id}`)
     if (off) p.subOff++
-    const sent = a.red_card_minute != null || a.second_yellow_minute != null
+    const sent = sentOffIn.has(`${m.id}:${p.id}`)
     if (a.is_starter && !off && !sent) p.full++
     p.minutes += a.minutes_played ?? 0
-    if (a.yellow_card_minute != null) p.y++
-    if (a.second_yellow_minute != null) p.y++
-    if (sent) p.r++
+  }
+  // Discipline: every documented player card, with or without a lineup.
+  for (const c of myCards) {
+    if (!c.player_id || !c.player) continue
+    const p = pOf(c.player.id, c.player.name_ar, null, null)
+    if (isYellow(c)) p.y++
+    if (isSendingOff(c)) p.r++
+    // A card on the pitch proves he played (a bench card does not).
+    const m = byId.get(c.match_id)
+    if (m && provesParticipation(c) && !seen.has(`${m.id}:${p.id}`)) {
+      seen.add(`${m.id}:${p.id}`)
+      p.matches.push(m)
+    }
+  }
+  // Substitutions prove participation too.
+  for (const x of data.subs) {
+    const m = byId.get(x.match_id)
+    if (!m) continue
+    for (const who of [x.inp, x.out]) {
+      if (!who) continue
+      const p = pOf(who.id, who.name_ar, null, null)
+      if (!seen.has(`${m.id}:${p.id}`)) {
+        seen.add(`${m.id}:${p.id}`)
+        p.matches.push(m)
+      }
+    }
   }
   for (const g of scorerGoals) {
     const m = byId.get(g.match_id)!
@@ -658,6 +715,20 @@ export function computeRecords(data: RecordData): Category[] {
         'p-goals-et2',
         'الأكثر تسجيلًا في الشوط الإضافي الثاني',
         goalsWhere((g) => half(g) === 4),
+      ),
+    )
+    recs.push(
+      rankRec(
+        'p-golden',
+        'أكثر اللاعبين تسجيلًا للأهداف الذهبية',
+        goalsWhere((g) => g.decisive === 'golden'),
+      ),
+    )
+    recs.push(
+      rankRec(
+        'p-silver',
+        'أكثر اللاعبين تسجيلًا للأهداف الفضية',
+        goalsWhere((g) => g.decisive === 'silver'),
       ),
     )
     recs.push(countRec('p-count', 'عدد اللاعبين الذين شاركوا', players.length))
@@ -1269,6 +1340,14 @@ export function computeRecords(data: RecordData): Category[] {
     recs.push(countRec('g-pens', 'أهداف ضربات الجزاء', pens.length, mOf(pens)))
     const own = myGoals.filter((g) => g.is_own_goal)
     recs.push(countRec('g-own', 'أهداف عكسية لصالحه', own.length, mOf(own)))
+    const golden = myGoals.filter((g) => g.decisive === 'golden')
+    const silver = myGoals.filter((g) => g.decisive === 'silver')
+    recs.push(
+      countRec('g-golden', 'الأهداف الذهبية', golden.length, mOf(golden)),
+    )
+    recs.push(
+      countRec('g-silver', 'الأهداف الفضية', silver.length, mOf(silver)),
+    )
     const awarded = played.filter((m) => m.score_is_awarded)
     if (awarded.length)
       recs.push(
@@ -1808,64 +1887,83 @@ export function computeRecords(data: RecordData): Category[] {
       id: 'referees',
       title: 'الحكام',
       records: recs,
-      note: 'البطاقات المحتسبة هي بطاقات لاعبي هذا الفريق، من واقع التشكيلات الموثّقة.',
+      note: 'البطاقات المحتسبة هي بطاقات لاعبي هذا الفريق الموثّقة، بتشكيلة أو بدونها.',
     })
   }
 
   // ========================================================================= 8
   {
     const recs: RecordDef[] = []
+    // Individual player cards (2nd yellow = a yellow AND a sending-off).
     interface Card {
       kind: 'Y' | 'R' | 'R2'
-      minute: number
-      a: RApp
+      minute: number | null
+      c: CardRecord
     }
     const list: Card[] = []
-    for (const a of data.apps) {
-      if (!byId.has(a.match_id)) continue
-      if (a.yellow_card_minute != null)
-        list.push({ kind: 'Y', minute: a.yellow_card_minute, a })
-      if (a.second_yellow_minute != null) {
-        list.push({ kind: 'Y', minute: a.second_yellow_minute, a })
-        list.push({ kind: 'R2', minute: a.second_yellow_minute, a })
-      } else if (a.red_card_minute != null)
-        list.push({ kind: 'R', minute: a.red_card_minute, a })
+    for (const c of myCards) {
+      if (c.card_type === 'yellow')
+        list.push({ kind: 'Y', minute: c.minute, c })
+      else if (c.card_type === 'second_yellow') {
+        list.push({ kind: 'Y', minute: c.minute, c })
+        list.push({ kind: 'R2', minute: c.minute, c })
+      } else list.push({ kind: 'R', minute: c.minute, c })
     }
-    const ys = list.filter((c) => c.kind === 'Y')
-    const rs = list.filter((c) => c.kind !== 'Y')
+    const ys = list.filter((x) => x.kind === 'Y')
+    const rs = list.filter((x) => x.kind !== 'Y')
     const mOf = (cs: Card[]) =>
-      [...new Set(cs.map((c) => c.a.match_id))].map((id) => byId.get(id)!)
-    recs.push(countRec('k-y', 'عدد البطاقات الصفراء', ys.length, mOf(ys)))
-    recs.push(countRec('k-r', 'عدد البطاقات الحمراء', rs.length, mOf(rs)))
+      [...new Set(cs.map((x) => x.c.match_id))].map((id) => byId.get(id)!)
+    // Team totals include documented totals without names (counted once).
+    let teamY = 0
+    let teamR = 0
+    for (const [mid, v] of cards)
+      if (byId.has(mid)) {
+        teamY += v.y
+        teamR += v.r
+      }
+    recs.push(countRec('k-y', 'عدد البطاقات الصفراء', teamY, mOf(ys)))
+    recs.push(countRec('k-r', 'عدد البطاقات الحمراء', teamR, mOf(rs)))
     recs.push(
       countRec(
         'k-rd',
         'البطاقات الحمراء المباشرة',
-        rs.filter((c) => c.kind === 'R').length,
-        mOf(rs.filter((c) => c.kind === 'R')),
+        rs.filter((x) => x.kind === 'R').length,
+        mOf(rs.filter((x) => x.kind === 'R')),
       ),
     )
     recs.push(
       countRec(
         'k-r2',
         'البطاقات الحمراء كإنذار ثانٍ',
-        rs.filter((c) => c.kind === 'R2').length,
-        mOf(rs.filter((c) => c.kind === 'R2')),
+        rs.filter((x) => x.kind === 'R2').length,
+        mOf(rs.filter((x) => x.kind === 'R2')),
       ),
     )
-    const lm = played.filter((m) => lineupMatches.has(m.id)).length
+    // Averages only over matches whose card data is known to be complete:
+    // "no cards recorded" is not "no cards" (brief §36).
+    const known = played.filter((m) => {
+      const st = data.cardStatus.get(m.id)
+      return st === 'complete' || st === 'none_confirmed'
+    })
+    let ky = 0
+    let kr = 0
+    for (const m of known) {
+      const v = cards.get(m.id)
+      ky += v?.y ?? 0
+      kr += v?.r ?? 0
+    }
     recs.push(
       countRec(
         'k-ya',
-        'معدل البطاقات الصفراء لكل مباراة',
-        lm ? fmt2(ys.length / lm) : '—',
+        `معدل البطاقات الصفراء لكل مباراة (${known.length} مباراة بيانات بطاقاتها مكتملة)`,
+        known.length ? fmt2(ky / known.length) : '—',
       ),
     )
     recs.push(
       countRec(
         'k-ra',
-        'معدل البطاقات الحمراء لكل مباراة',
-        lm ? fmt2(rs.length / lm) : '—',
+        `معدل البطاقات الحمراء لكل مباراة (${known.length} مباراة بيانات بطاقاتها مكتملة)`,
+        known.length ? fmt2(kr / known.length) : '—',
       ),
     )
     recs.push(
@@ -1882,8 +1980,10 @@ export function computeRecords(data: RecordData): Category[] {
         pRank((p) => p.r),
       ),
     )
+    const timed = (cs: Card[]) =>
+      cs.filter((x) => x.minute != null) as (Card & { minute: number })[]
     const byHalf = (cs: Card[], h: number) =>
-      cs.filter((c) => half(c) === h || (h === 3 && (half(c) ?? 0) >= 3))
+      timed(cs).filter((x) => half(x) === h || (h === 3 && (half(x) ?? 0) >= 3))
     for (const [h, t] of [
       [1, 'الشوط الأول'],
       [2, 'الشوط الثاني'],
@@ -1917,11 +2017,11 @@ export function computeRecords(data: RecordData): Category[] {
         '90+',
       ]
       const b = new Map<string, { label: string; value: number }>()
-      for (const c of cs) {
+      for (const x of timed(cs)) {
         const i =
-          c.minute > 90
+          x.minute > 90
             ? 6
-            : Math.min(5, Math.floor((Math.max(1, c.minute) - 1) / 15))
+            : Math.min(5, Math.floor((Math.max(1, x.minute) - 1) / 15))
         bump(b, labels[i], `الدقائق (${labels[i]})`)
       }
       return ranked(b)
@@ -1929,15 +2029,15 @@ export function computeRecords(data: RecordData): Category[] {
     recs.push(rankRec('k-qy', 'أكثر ربع ساعة شهد بطاقات صفراء', quarter(ys)))
     recs.push(rankRec('k-qr', 'أكثر ربع ساعة شهد بطاقات حمراء', quarter(rs)))
     const fastest = (cs: Card[]) =>
-      [...cs]
+      timed(cs)
         .sort((a, b) => a.minute - b.minute)
-        .map((c, i) => ({
-          key: `${c.a.match_id}-${i}`,
-          label: c.a.player?.name_ar ?? '—',
-          value: -c.minute,
-          display: `الدقيقة ${c.minute}`,
-          match: byId.get(c.a.match_id),
-          to: `/matches/${c.a.match_id}`,
+        .map((x, i) => ({
+          key: `${x.c.match_id}-${i}`,
+          label: x.c.player?.name_ar ?? 'لاعب غير معروف',
+          value: -x.minute,
+          display: `الدقيقة ${x.minute}`,
+          match: byId.get(x.c.match_id),
+          to: `/matches/${x.c.match_id}`,
         }))
     recs.push({ id: 'k-fy', title: 'أسرع بطاقة صفراء', items: fastest(ys) })
     recs.push({ id: 'k-fr', title: 'أسرع بطاقة حمراء', items: fastest(rs) })
@@ -1945,7 +2045,7 @@ export function computeRecords(data: RecordData): Category[] {
       id: 'cards',
       title: 'البطاقات الملونة',
       records: recs,
-      note: 'من واقع التشكيلات الموثّقة فقط.',
+      note: 'من البطاقات الموثّقة (بتشكيلة أو بدونها) وإجماليات الفرق الموثّقة؛ بطاقات المدربين والأجهزة الفنية منفصلة.',
     })
   }
 

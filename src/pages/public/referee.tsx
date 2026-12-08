@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { officialRoleLabel } from '@/lib/labels'
+import { cardTotalsAll, isPlayerCard, loadCards } from '@/lib/cards'
 import {
   MATCH_COLS,
   byDateDesc,
@@ -67,43 +68,28 @@ export function RefereeDetail() {
       const mainIds = list
         .filter((r) => r.role === 'referee')
         .map((r) => r.match.id)
-      const [apps, pens, missed] = mainIds.length
-        ? await Promise.all([
-            fetchIn<{
-              yellow_card_minute: number | null
-              second_yellow_minute: number | null
-              red_card_minute: number | null
-            }>(
-              'appearances',
-              'yellow_card_minute, second_yellow_minute, red_card_minute',
-              'match_id',
-              mainIds,
-              (q) => q.is('deleted_at', null),
-            ),
-            fetchIn<{ id: string }>('goals', 'id', 'match_id', mainIds, (q) =>
+      const [{ cards, totals }, pens, missed] = await Promise.all([
+        loadCards(mainIds),
+        mainIds.length
+          ? fetchIn<{ id: string }>('goals', 'id', 'match_id', mainIds, (q) =>
               q.is('deleted_at', null).eq('is_penalty', true),
-            ),
-            fetchIn<{ id: string }>(
+            )
+          : Promise.resolve([]),
+        mainIds.length
+          ? fetchIn<{ id: string }>(
               'missed_penalties',
               'id',
               'match_id',
               mainIds,
-            ),
-          ])
-        : [[], [], []]
-      const yellows = apps.reduce(
-        (n, a) =>
-          n +
-          (a.yellow_card_minute != null ? 1 : 0) +
-          (a.second_yellow_minute != null ? 1 : 0),
-        0,
-      )
-      const reds = apps.filter(
-        (a) => a.red_card_minute != null || a.second_yellow_minute != null,
+            )
+          : Promise.resolve([]),
+      ])
+      // Players' cards (documented team totals applied once); coaches apart.
+      const { yellows, reds } = cardTotalsAll(cards, totals)
+      const directReds = cards.filter(
+        (c) => isPlayerCard(c) && c.card_type === 'red',
       ).length
-      const directReds = apps.filter(
-        (a) => a.red_card_minute != null && a.second_yellow_minute == null,
-      ).length
+      const staffCards = cards.filter((c) => !isPlayerCard(c)).length
       return {
         ref: ref as any,
         rows: list,
@@ -111,6 +97,7 @@ export function RefereeDetail() {
         yellows,
         reds,
         directReds,
+        staffCards,
         pens: pens.length + missed.length,
       }
     },
@@ -224,6 +211,12 @@ export function RefereeDetail() {
                       tone="bad"
                       sub={`${data.directReds} مباشر`}
                     />
+                    {data.staffCards > 0 && (
+                      <StatTile
+                        label="بطاقات للأجهزة الفنية"
+                        value={data.staffCards}
+                      />
+                    )}
                     <StatTile
                       label="فوز صاحب الأرض"
                       value={`${pct(homeW, mainPlayed.length)}%`}
@@ -236,7 +229,7 @@ export function RefereeDetail() {
                   </TileGrid>
                   <p className="-mt-3 text-[11px] text-ink-soft">
                     البطاقات وضربات الجزاء تُحتسب في المباريات التي أدارها حكمًا
-                    للساحة فقط، ومن واقع التشكيلات الموثّقة.
+                    للساحة فقط، من البطاقات الموثّقة (بتشكيلة أو بدونها).
                   </p>
                   <Section title="حسب البطولة">
                     <BreakdownTable
