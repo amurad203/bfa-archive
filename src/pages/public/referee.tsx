@@ -3,7 +3,6 @@
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
-import { officialRoleLabel } from '@/lib/labels'
 import { cardTotalsAll, isPlayerCard, loadCards } from '@/lib/cards'
 import {
   MATCH_COLS,
@@ -19,14 +18,9 @@ import { Card, EmptyState, Spinner } from '@/components/ui'
 import { StoredImage } from '@/components/StoredImage'
 import { EditLinkSolid } from '@/components/EditLink'
 import { Tabs } from '@/components/Tabs'
-import {
-  BreakdownTable,
-  MatchList,
-  Section,
-  StatTile,
-  TileGrid,
-} from '@/components/stats'
+import { BreakdownTable, Section, StatTile, TileGrid } from '@/components/stats'
 import { PublicList } from './pages'
+import { RefereeMatchesTab, RefereeRecordsTab } from './refereeTabs'
 
 export function RefereesPage() {
   return (
@@ -108,7 +102,6 @@ export function RefereeDetail() {
   const r = data.ref
   const count = (...roles: string[]) =>
     data.rows.filter((x) => roles.includes(x.role)).length
-  const roleByMatch = new Map(data.rows.map((x) => [x.match.id, x.role]))
   const mainMatches = data.rows
     .filter((x) => x.role === 'referee')
     .map((x) => x.match)
@@ -144,18 +137,49 @@ export function RefereeDetail() {
           />
           <div>
             <p className="text-xs text-ink-soft">حكم</p>
-            <h1 className="text-2xl font-extrabold text-zinc-800">
+            <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold text-zinc-800">
               {r.name_ar}
+              {r.international_from && (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                  حكم دولي{' '}
+                  <span className="ltr-nums">
+                    {r.international_from}
+                    {r.international_to ? `–${r.international_to}` : ''}
+                  </span>
+                </span>
+              )}
             </h1>
+            {(r.alt_names ?? []).length > 0 && (
+              <p className="text-xs text-ink-soft">
+                يُكتب أيضًا: {r.alt_names.join('، ')}
+              </p>
+            )}
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-500">
               {r.country && (
                 <span>
                   {r.country.flag_emoji} {r.country.name_ar}
                 </span>
               )}
-              {r.date_of_birth && (
+              {(r.date_of_birth || r.birth_place) && (
                 <span>
-                  الميلاد: <span className="ltr-nums">{r.date_of_birth}</span>
+                  الميلاد:{' '}
+                  {r.date_of_birth && (
+                    <span className="ltr-nums">{r.date_of_birth}</span>
+                  )}
+                  {r.date_of_birth && r.birth_place && ' — '}
+                  {r.birth_place}
+                </span>
+              )}
+              {(r.career_start_year || data.rows.length > 0) && (
+                <span>
+                  المسيرة:{' '}
+                  <span className="ltr-nums">{careerSpan(r, data.rows)}</span>
+                  {!r.career_start_year && (
+                    <span className="text-[11px]">
+                      {' '}
+                      (حسب المباريات الموثقة)
+                    </span>
+                  )}
                 </span>
               )}
             </div>
@@ -252,19 +276,14 @@ export function RefereeDetail() {
               ),
             },
             {
+              id: 'records',
+              label: 'المسيرة والسجلات',
+              render: () => <RefereeRecordsTab rows={data.rows} />,
+            },
+            {
               id: 'matches',
               label: 'المباريات',
-              render: () => (
-                <MatchList
-                  matches={data.rows.map((x) => x.match)}
-                  numbered
-                  extra={(m) => (
-                    <span className="rounded-full bg-ground px-2 py-0.5">
-                      {officialRoleLabel[roleByMatch.get(m.id) ?? ''] ?? ''}
-                    </span>
-                  )}
-                />
-              ),
+              render: () => <RefereeMatchesTab rows={data.rows} />,
             },
           ]}
         />
@@ -276,4 +295,17 @@ export function RefereeDetail() {
       </p>
     </div>
   )
+}
+
+/** "1995–2010" from the recorded years, else from documented matches. */
+function careerSpan(
+  r: { career_start_year: number | null; career_end_year: number | null },
+  rows: { match: { match_date: string } }[],
+) {
+  const from =
+    r.career_start_year ?? rows[rows.length - 1]?.match.match_date.slice(0, 4)
+  const to =
+    r.career_end_year ??
+    (r.career_start_year ? '…' : rows[0]?.match.match_date.slice(0, 4))
+  return String(from) === String(to) ? String(from) : `${from}–${to}`
 }
