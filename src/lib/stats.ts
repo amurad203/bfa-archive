@@ -10,7 +10,7 @@ export const MATCH_COLS = `id, match_date, kickoff_time, status, stage, deleted_
   home:home_team_id(id, name_ar, logo_url, team_type),
   away:away_team_id(id, name_ar, logo_url, team_type),
   season:season_id(label),
-  cs:competition_season_id(id, competition:competition_id(id, name_ar, logo_url, competition_type), season:season_id(label))`
+  cs:competition_season_id(id, champion_team_id, runner_up_team_id, competition:competition_id(id, name_ar, logo_url, competition_type), season:season_id(label))`
 
 export interface MatchRow {
   id: string
@@ -32,11 +32,23 @@ export interface MatchRow {
   stadium_id: string | null
   home_coach_id: string | null
   away_coach_id: string | null
-  home: { id: string; name_ar: string; logo_url: string | null } | null
-  away: { id: string; name_ar: string; logo_url: string | null } | null
+  home: {
+    id: string
+    name_ar: string
+    logo_url: string | null
+    team_type?: string
+  } | null
+  away: {
+    id: string
+    name_ar: string
+    logo_url: string | null
+    team_type?: string
+  } | null
   season: { label: string } | null
   cs: {
     id: string
+    champion_team_id?: string | null
+    runner_up_team_id?: string | null
     competition: {
       id: string
       name_ar: string

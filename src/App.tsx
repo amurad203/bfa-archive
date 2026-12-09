@@ -7,6 +7,7 @@ import { Home } from '@/pages/Home'
 import { Login } from '@/pages/Login'
 import { MatchDetail } from '@/pages/public/MatchDetail'
 import { SearchPage } from '@/pages/public/SearchPage'
+import { PlayerCompare } from '@/pages/public/PlayerCompare'
 import { HeadToHead } from '@/pages/public/HeadToHead'
 import { StatisticsCenter } from '@/pages/public/Statistics'
 import { RecordsPage } from '@/pages/public/records'
@@ -99,6 +100,7 @@ export default function App() {
             <Route path="countries" element={<CountriesPage />} />
             <Route path="countries/:code" element={<CountryDetail />} />
             <Route path="players" element={<PlayersPage />} />
+            <Route path="players/compare" element={<PlayerCompare />} />
             <Route path="players/:id" element={<PlayerDetail />} />
             <Route path="matches/:id" element={<MatchDetail />} />
           </Route>

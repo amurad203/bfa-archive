@@ -1,0 +1,340 @@
+// Small editors shown under a person's edit form (admin brief §2):
+// club registrations / transfers / loans, and individual awards.
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '@/lib/supabase'
+import { useCompetitions, useSeasons, useTeams } from '@/lib/refData'
+import { Combobox } from '@/components/Combobox'
+import { Button, Card, Field, Input, Select } from '@/components/ui'
+
+const TRANSFER_TYPES = [
+  { value: 'transfer', label: 'انتقال' },
+  { value: 'loan', label: 'إعارة' },
+  { value: 'free', label: 'انتقال حر' },
+  { value: 'return', label: 'عودة من إعارة' },
+  { value: 'youth', label: 'من الفئات السنية' },
+]
+
+function Row({
+  children,
+  onDelete,
+}: {
+  children: React.ReactNode
+  onDelete: () => void
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        {children}
+      </span>
+      <button
+        type="button"
+        onClick={onDelete}
+        className="rounded-md p-1 text-ink-soft hover:bg-red-50 hover:text-red-600"
+        aria-label="حذف"
+      >
+        ✕
+      </button>
+    </li>
+  )
+}
+
+export function PlayerTransfers({ playerId }: { playerId: string }) {
+  const qc = useQueryClient()
+  const teams = useTeams()
+  const key = ['admin-affiliations', playerId]
+  const list = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('player_team_affiliations')
+        .select(
+          'id, team_id, start_date, end_date, shirt_number, transfer_type, team:team_id(name_ar)',
+        )
+        .eq('player_id', playerId)
+        .order('start_date', { nullsFirst: false })
+      if (error) throw error
+      return (data ?? []) as any[]
+    },
+  })
+  const empty = {
+    team: null as string | null,
+    start: '',
+    end: '',
+    shirt: '',
+    type: '',
+  }
+  const [f, setF] = useState(empty)
+  const done = () => {
+    qc.invalidateQueries({ queryKey: key })
+    qc.invalidateQueries({ queryKey: ['player-extras', playerId] })
+  }
+  const add = useMutation({
+    mutationFn: async () => {
+      if (!f.team) throw new Error('اختر الفريق')
+      const { error } = await supabase.from('player_team_affiliations').insert({
+        player_id: playerId,
+        team_id: f.team,
+        start_date: f.start || null,
+        end_date: f.end || null,
+        shirt_number: f.shirt ? Number(f.shirt) : null,
+        transfer_type: f.type || null,
+      })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      setF(empty)
+      done()
+    },
+  })
+  const del = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('player_team_affiliations')
+        .delete()
+        .eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: done,
+  })
+  return (
+    <Card className="mt-4 flex flex-col gap-3">
+      <h2 className="font-bold text-zinc-700">الانتقالات والإعارات</h2>
+      <p className="text-xs text-ink-soft">
+        فترات تسجيل اللاعب مع الأندية. التواريخ اختيارية — اتركها فارغة إن لم
+        تكن معروفة.
+      </p>
+      <ul className="flex flex-col gap-1.5">
+        {(list.data ?? []).map((a) => (
+          <Row key={a.id} onDelete={() => del.mutate(a.id)}>
+            <b>{a.team?.name_ar}</b>
+            <span className="text-ink-soft">
+              {TRANSFER_TYPES.find((t) => t.value === a.transfer_type)?.label ??
+                a.transfer_type ??
+                ''}
+            </span>
+            <span className="ltr-nums text-xs text-ink-soft">
+              {a.start_date ?? '؟'} – {a.end_date ?? '…'}
+            </span>
+            {a.shirt_number != null && (
+              <span className="ltr-nums text-xs">#{a.shirt_number}</span>
+            )}
+          </Row>
+        ))}
+        {list.data?.length === 0 && (
+          <li className="text-xs text-ink-soft">لا فترات مسجلة.</li>
+        )}
+      </ul>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1.5fr_1fr_1fr_1fr_80px_auto] sm:items-end">
+        <div className="col-span-2 sm:col-span-1">
+          <Field label="الفريق">
+            <Combobox
+              options={(teams.data ?? []).map((t) => ({
+                id: t.id,
+                label: t.name_ar,
+              }))}
+              value={f.team}
+              onChange={(v) => setF({ ...f, team: v })}
+              placeholder="الفريق…"
+            />
+          </Field>
+        </div>
+        <Field label="النوع">
+          <Select
+            value={f.type}
+            onChange={(e) => setF({ ...f, type: e.target.value })}
+          >
+            <option value="">—</option>
+            {TRANSFER_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="من">
+          <Input
+            type="date"
+            dir="ltr"
+            value={f.start}
+            onChange={(e) => setF({ ...f, start: e.target.value })}
+          />
+        </Field>
+        <Field label="إلى">
+          <Input
+            type="date"
+            dir="ltr"
+            value={f.end}
+            onChange={(e) => setF({ ...f, end: e.target.value })}
+          />
+        </Field>
+        <Field label="القميص">
+          <Input
+            type="number"
+            dir="ltr"
+            value={f.shirt}
+            onChange={(e) => setF({ ...f, shirt: e.target.value })}
+          />
+        </Field>
+        <Button
+          type="button"
+          onClick={() => add.mutate()}
+          disabled={add.isPending}
+        >
+          إضافة
+        </Button>
+      </div>
+      {(add.error || del.error) && (
+        <p className="text-sm text-red-600">
+          {String((add.error ?? (del.error as any))?.message ?? '')}
+        </p>
+      )}
+    </Card>
+  )
+}
+
+export function PersonAwards({
+  column,
+  personId,
+}: {
+  column: 'player_id' | 'coach_id' | 'referee_id'
+  personId: string
+}) {
+  const qc = useQueryClient()
+  const comps = useCompetitions()
+  const seasons = useSeasons()
+  const key = ['admin-awards', column, personId]
+  const list = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('individual_awards')
+        .select(
+          'id, title, year, awarded_by, competition:competition_id(name_ar), season:season_id(label)',
+        )
+        .eq(column, personId)
+        .order('year', { nullsFirst: false })
+      // Before migration 0018 the table does not exist yet.
+      if (error) return null
+      return (data ?? []) as any[]
+    },
+  })
+  const empty = { title: '', comp: '', season: '', year: '', by: '' }
+  const [f, setF] = useState(empty)
+  const done = () => {
+    qc.invalidateQueries({ queryKey: key })
+    qc.invalidateQueries({ queryKey: ['player-extras', personId] })
+  }
+  const add = useMutation({
+    mutationFn: async () => {
+      if (!f.title.trim()) throw new Error('اكتب اسم الجائزة')
+      const { error } = await supabase.from('individual_awards').insert({
+        [column]: personId,
+        title: f.title.trim(),
+        competition_id: f.comp || null,
+        season_id: f.season || null,
+        year: f.year ? Number(f.year) : null,
+        awarded_by: f.by.trim() || null,
+      })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      setF(empty)
+      done()
+    },
+  })
+  const del = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('individual_awards')
+        .delete()
+        .eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: done,
+  })
+  if (list.data === null) return null
+  return (
+    <Card className="mt-4 flex flex-col gap-3">
+      <h2 className="font-bold text-zinc-700">الجوائز الفردية</h2>
+      <ul className="flex flex-col gap-1.5">
+        {(list.data ?? []).map((a) => (
+          <Row key={a.id} onDelete={() => del.mutate(a.id)}>
+            <b>{a.title}</b>
+            <span className="text-xs text-ink-soft">
+              {[a.competition?.name_ar, a.season?.label ?? a.year, a.awarded_by]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </Row>
+        ))}
+        {list.data?.length === 0 && (
+          <li className="text-xs text-ink-soft">لا جوائز مسجلة.</li>
+        )}
+      </ul>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[2fr_1.5fr_1fr_80px_1.5fr_auto] sm:items-end">
+        <div className="col-span-2 sm:col-span-1">
+          <Field label="الجائزة">
+            <Input
+              value={f.title}
+              placeholder="مثل: أفضل لاعب في الدوري"
+              onChange={(e) => setF({ ...f, title: e.target.value })}
+            />
+          </Field>
+        </div>
+        <Field label="البطولة">
+          <Select
+            value={f.comp}
+            onChange={(e) => setF({ ...f, comp: e.target.value })}
+          >
+            <option value="">—</option>
+            {(comps.data ?? []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name_ar}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="الموسم">
+          <Select
+            value={f.season}
+            onChange={(e) => setF({ ...f, season: e.target.value })}
+          >
+            <option value="">—</option>
+            {(seasons.data ?? []).map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="السنة">
+          <Input
+            type="number"
+            dir="ltr"
+            value={f.year}
+            onChange={(e) => setF({ ...f, year: e.target.value })}
+          />
+        </Field>
+        <Field label="الجهة المانحة">
+          <Input
+            value={f.by}
+            onChange={(e) => setF({ ...f, by: e.target.value })}
+          />
+        </Field>
+        <Button
+          type="button"
+          onClick={() => add.mutate()}
+          disabled={add.isPending}
+        >
+          إضافة
+        </Button>
+      </div>
+      {(add.error || del.error) && (
+        <p className="text-sm text-red-600">
+          {String((add.error ?? (del.error as any))?.message ?? '')}
+        </p>
+      )}
+    </Card>
+  )
+}

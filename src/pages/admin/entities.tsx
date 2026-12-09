@@ -1,4 +1,5 @@
 import { EntityListPage } from '@/components/EntityListPage'
+import { PersonAwards, PlayerTransfers } from './PersonExtras'
 import {
   GenericEntityForm,
   type FieldDef,
@@ -30,6 +31,13 @@ const playerFields: FieldDef[] = [
   { name: 'name_en', label: 'الاسم بالإنجليزية', type: 'text', dir: 'ltr' },
   { name: 'known_as', label: 'الشهرة', type: 'text' },
   {
+    name: 'alt_names',
+    label: 'أسماء وتهجئات أخرى',
+    type: 'list',
+    full: true,
+    hint: 'افصل بينها بفاصلة — تساعد في البحث ومنع التكرار',
+  },
+  {
     name: 'nationality_country_code',
     label: 'الجنسية',
     type: 'country',
@@ -47,6 +55,13 @@ const playerFields: FieldDef[] = [
     type: 'date',
     hint: 'اتركه فارغًا إن لم يكن معروفًا',
   },
+  { name: 'birth_place', label: 'مكان الميلاد', type: 'text' },
+  {
+    name: 'death_date',
+    label: 'تاريخ الوفاة',
+    type: 'date',
+    revealLabel: 'متوفى',
+  },
   {
     name: 'position',
     label: 'المركز',
@@ -60,7 +75,22 @@ const playerFields: FieldDef[] = [
     type: 'select',
     options: footOpts,
   },
+  {
+    name: 'other_positions',
+    label: 'مراكز أخرى',
+    type: 'list',
+    hint: 'مثل: وسط، هجوم',
+  },
   { name: 'height_cm', label: 'الطول (سم)', type: 'number' },
+  {
+    name: 'career_status',
+    label: 'الحالة الرياضية',
+    type: 'select',
+    options: [
+      { value: 'active', label: 'مستمر' },
+      { value: 'retired', label: 'معتزل' },
+    ],
+  },
   {
     name: 'photo_url',
     label: 'صورة اللاعب',
@@ -110,6 +140,12 @@ export function PlayerForm() {
       dedupeLink="/players"
       audited
       fields={playerFields}
+      extra={(id) => (
+        <>
+          <PlayerTransfers playerId={id} />
+          <PersonAwards column="player_id" personId={id} />
+        </>
+      )}
     />
   )
 }

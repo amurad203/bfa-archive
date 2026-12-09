@@ -61,6 +61,7 @@ export interface HGoal {
   match_id: string
   team_id: string
   scorer_player_id: string | null
+  assist_player_id: string | null
   minute: number | null
   stoppage_minute: number | null
   is_penalty: boolean
@@ -105,9 +106,8 @@ export interface HPlayer {
   nationality_country_code: string | null
   country: { name_ar: string; flag_emoji: string | null } | null
 }
-export interface H2HData {
-  a: string
-  b: string
+/** Every recorded event of a set of matches. */
+export interface EventData {
   matches: HMatch[] // ascending by date
   apps: HApp[]
   goals: HGoal[]
@@ -121,8 +121,13 @@ export interface H2HData {
   status: Map<string, string>
   players: Map<string, HPlayer>
 }
+export interface H2HData extends EventData {
+  a: string
+  b: string
+}
 
-const H2H_COLS = `${TEAM_MATCH_COLS}, decision_method, ended_minute, tie_id, referee_name,
+/** Match columns for any page that runs the event engine. */
+export const EVENT_MATCH_COLS = `${TEAM_MATCH_COLS}, decision_method, ended_minute, tie_id, referee_name,
   stadium:stadium_id(id, name_ar, city, country_code, country:country_code(name_ar, flag_emoji)),
   tie:tie_id(aggregate_winner_team_id),
   champ:competition_season_id(champion_team_id)`
@@ -135,17 +140,21 @@ export async function loadH2H(a: string, b: string): Promise<H2HData> {
     await fetchAll<HMatch>(() =>
       supabase
         .from('matches')
-        .select(H2H_COLS)
+        .select(EVENT_MATCH_COLS)
         .or(
           `and(home_team_id.eq.${a},away_team_id.eq.${b}),and(home_team_id.eq.${b},away_team_id.eq.${a})`,
         )
         .is('deleted_at', null),
     )
   ).sort(byDateAsc)
+  return { a, b, ...(await loadEvents(matches)) }
+}
+
+/** Load lineups, goals, cards, officials… for these matches (any set). */
+export async function loadEvents(list: HMatch[]): Promise<EventData> {
+  const matches = [...list].sort(byDateAsc)
   const ids = matches.map((m) => m.id)
-  const empty: H2HData = {
-    a,
-    b,
+  const empty: EventData = {
     matches,
     apps: [],
     goals: [],
@@ -171,7 +180,7 @@ export async function loadH2H(a: string, b: string): Promise<H2HData> {
       ),
       fetchIn<HGoal>(
         'goals',
-        'id, match_id, team_id, scorer_player_id, minute, stoppage_minute, is_penalty, is_own_goal, goal_type, decisive, period',
+        'id, match_id, team_id, scorer_player_id, assist_player_id, minute, stoppage_minute, is_penalty, is_own_goal, goal_type, decisive, period',
         'match_id',
         ids,
         live,
@@ -216,7 +225,10 @@ export async function loadH2H(a: string, b: string): Promise<H2HData> {
     ])
   const pids = new Set<string>()
   for (const x of apps) pids.add(x.player_id)
-  for (const g of goals) if (g.scorer_player_id) pids.add(g.scorer_player_id)
+  for (const g of goals) {
+    if (g.scorer_player_id) pids.add(g.scorer_player_id)
+    if (g.assist_player_id) pids.add(g.assist_player_id)
+  }
   for (const s of subs) {
     if (s.player_in_id) pids.add(s.player_in_id)
     if (s.player_out_id) pids.add(s.player_out_id)
@@ -259,7 +271,7 @@ export interface Part {
   app: HApp | null
 }
 
-export function buildParts(d: H2HData): Map<string, Part> {
+export function buildParts(d: EventData): Map<string, Part> {
   const out = new Map<string, Part>()
   const add = (
     matchId: string,
@@ -302,6 +314,9 @@ export function buildParts(d: H2HData): Map<string, Part> {
     const team = g.is_own_goal ? otherTeam(m, g.team_id) : g.team_id
     add(g.match_id, g.scorer_player_id, team, 'unknown')
   }
+  for (const g of d.goals)
+    if (g.assist_player_id && !g.is_own_goal)
+      add(g.match_id, g.assist_player_id, g.team_id, 'unknown')
   for (const c of d.cards)
     if (
       c.player_id &&

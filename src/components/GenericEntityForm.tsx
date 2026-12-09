@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
@@ -11,7 +11,16 @@ import { AuditTimeline } from './AuditTimeline'
 export type FieldDef = {
   name: string
   label: string
-  type: 'text' | 'textarea' | 'number' | 'select' | 'country' | 'date' | 'image'
+  type:
+    | 'text'
+    | 'textarea'
+    | 'number'
+    | 'select'
+    | 'country'
+    | 'date'
+    | 'image'
+    /** text[] column, typed as comma-separated values. */
+    | 'list'
   required?: boolean
   hint?: string
   dir?: 'rtl' | 'ltr'
@@ -45,6 +54,8 @@ interface Props {
   dedupeLink?: string
   /** Show a change-history timeline (table must have an audit trigger). */
   audited?: boolean
+  /** Extra editors shown under the form once the record exists. */
+  extra?: (id: string) => ReactNode
 }
 
 export function GenericEntityForm({
@@ -58,6 +69,7 @@ export function GenericEntityForm({
   dedupeField,
   dedupeLink,
   audited,
+  extra,
 }: Props) {
   const { id } = useParams()
   const isEdit = Boolean(id)
@@ -88,7 +100,7 @@ export function GenericEntityForm({
       const nextRevealed: Record<string, boolean> = {}
       for (const f of fields) {
         const v = existing[f.name]
-        const str = v == null ? '' : String(v)
+        const str = v == null ? '' : Array.isArray(v) ? v.join('، ') : String(v)
         next[f.name] = str
         // Auto-reveal any conditional field that already carries a value.
         if (f.revealLabel && str !== '') nextRevealed[f.name] = true
@@ -116,7 +128,16 @@ export function GenericEntityForm({
       for (const f of fields) {
         const raw = values[f.name]?.trim() ?? ''
         payload[f.name] =
-          raw === '' ? null : f.type === 'number' ? Number(raw) : raw
+          f.type === 'list'
+            ? raw
+                .split(/[,،\n]/)
+                .map((x) => x.trim())
+                .filter(Boolean)
+            : raw === ''
+              ? null
+              : f.type === 'number'
+                ? Number(raw)
+                : raw
       }
       if (isEdit) {
         const { error } = await supabase
@@ -297,6 +318,8 @@ export function GenericEntityForm({
           </div>
         </form>
       </Card>
+
+      {extra && isEdit && id && extra(id)}
 
       {audited && isEdit && id && (
         <Card className="mt-4">

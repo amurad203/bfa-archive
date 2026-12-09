@@ -64,6 +64,8 @@ interface GoalSlot {
   key: string
   side: Side
   scorerId: string | null
+  /** Who made the goal — optional, only when documented. */
+  assistId: string | null
   minute: string
   minuteUnknown: boolean
   isOwnGoal: boolean
@@ -509,6 +511,7 @@ export function MatchForm() {
           key: `db-${g.id ?? i}`,
           side: g.team_id === m.home_team_id ? 'home' : 'away',
           scorerId: g.scorer_player_id,
+          assistId: g.assist_player_id ?? null,
           minute: g.minute?.toString() ?? '',
           minuteUnknown: g.minute == null,
           isOwnGoal: g.is_own_goal,
@@ -965,6 +968,7 @@ export function MatchForm() {
         return {
           team_id: teamId,
           scorer_player_id: g.scorerId,
+          assist_player_id: g.isOwnGoal ? null : g.assistId,
           minute: g.minuteUnknown ? null : numOrNull(g.minute),
           is_own_goal: g.isOwnGoal,
           is_penalty: !g.isOwnGoal && g.isPenalty,
@@ -2058,6 +2062,16 @@ function GoalColumn({
                 onChange={(e) => patch(g.key, { minute: e.target.value })}
               />
             </div>
+            {!g.isOwnGoal && (
+              <div className="mt-2">
+                <Combobox
+                  options={playerOptions}
+                  value={g.assistId}
+                  onChange={(v) => patch(g.key, { assistId: v })}
+                  placeholder="صانع الهدف (اختياري)…"
+                />
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap gap-4 text-xs text-zinc-600">
               <label className="flex items-center gap-1">
                 <input
@@ -2623,6 +2637,7 @@ function resize(current: GoalSlot[], target: number, side: Side): GoalSlot[] {
       key: `${side}-${rid()}`,
       side,
       scorerId: null,
+      assistId: null,
       minute: '',
       minuteUnknown: false,
       isOwnGoal: false,

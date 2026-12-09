@@ -36,6 +36,7 @@ order (0001 → 0007).
 | 0015 | `fifa_rankings` (world / confederation / Arab rank per release) + `countries.continent` |
 | 0016 | All countries (ISO 3166-1 + Kosovo + England/Scotland/Wales/N. Ireland) with Arabic names, flags, continents |
 | 0017 | Golden/silver goals, decision method, end minute, 90-min score; `match_cards` + `match_card_totals` (cards without lineups); `match_data_status`; `competition_rules`; `appearances.participation`; `save_match` keeps child ids. Undo: `supabase/0017_down.sql`. Tested with `supabase/local-test/` |
+| 0018 | Phase 2 profile fields: players (birthplace, death date, alt names, other positions, status), coaches (+ link to player page), referees (career and international years), stadiums (former names, photo, status, location), competitions (former names, founded year, tier), `standings.movement`; new `individual_awards` and `stadium_capacities`. Additive only. Undo: `supabase/0018_down.sql` |
 
 ## Schema fixes applied on top of the spec
 
