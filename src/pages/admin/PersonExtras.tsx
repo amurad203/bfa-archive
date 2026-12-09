@@ -723,3 +723,168 @@ export function StadiumCapacities({ stadiumId }: { stadiumId: string }) {
     </Card>
   )
 }
+
+const LINEAGE_KINDS = [
+  { value: 'merger', label: 'اندماج' },
+  { value: 'renamed', label: 'تغيير اسم (كيان جديد)' },
+  { value: 'split', label: 'انفصال' },
+  { value: 'revival', label: 'إعادة تأسيس' },
+  { value: 'other', label: 'علاقة أخرى' },
+]
+
+/** Predecessor / successor clubs (brief §21). Records are never combined
+ *  unless "combine records" is ticked here. */
+export function TeamLineage({ teamId }: { teamId: string }) {
+  const qc = useQueryClient()
+  const teams = useTeams()
+  const key = ['admin-lineage', teamId]
+  const list = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('team_lineage')
+        .select(
+          'id, predecessor_id, successor_id, kind, year, combine_records, notes, pred:predecessor_id(name_ar), succ:successor_id(name_ar)',
+        )
+        .or(`predecessor_id.eq.${teamId},successor_id.eq.${teamId}`)
+      if (error) return null
+      return (data ?? []) as any[]
+    },
+  })
+  const empty = {
+    other: null as string | null,
+    direction: 'predecessor' as 'predecessor' | 'successor',
+    kind: 'merger',
+    year: '',
+    combine: false,
+    notes: '',
+  }
+  const [f, setF] = useState(empty)
+  const done = () => {
+    qc.invalidateQueries({ queryKey: key })
+    qc.invalidateQueries({ queryKey: ['historical-clubs'] })
+  }
+  const add = useMutation({
+    mutationFn: async () => {
+      if (!f.other) throw new Error('اختر النادي الآخر')
+      const { error } = await supabase.from('team_lineage').insert({
+        predecessor_id: f.direction === 'predecessor' ? f.other : teamId,
+        successor_id: f.direction === 'predecessor' ? teamId : f.other,
+        kind: f.kind,
+        year: f.year ? Number(f.year) : null,
+        combine_records: f.combine,
+        notes: f.notes.trim() || null,
+      })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      setF(empty)
+      done()
+    },
+  })
+  const del = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('team_lineage')
+        .delete()
+        .eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: done,
+  })
+  if (list.data === null) return null
+  return (
+    <Card className="mt-4 flex flex-col gap-3">
+      <h2 className="font-bold text-zinc-700">
+        الأندية السابقة واللاحقة (اندماج، انفصال…)
+      </h2>
+      <ul className="flex flex-col gap-1.5">
+        {(list.data ?? []).map((l) => (
+          <Row key={l.id} onDelete={() => del.mutate(l.id)}>
+            <b>{l.pred?.name_ar}</b>
+            <span>←</span>
+            <b>{l.succ?.name_ar}</b>
+            <span className="text-xs text-ink-soft">
+              {LINEAGE_KINDS.find((k) => k.value === l.kind)?.label}
+              {l.year ? ` · ${l.year}` : ''}
+              {l.combine_records ? ' · السجلات مدمجة' : ' · السجلات منفصلة'}
+            </span>
+          </Row>
+        ))}
+        {list.data?.length === 0 && (
+          <li className="text-xs text-ink-soft">لا علاقات مسجلة.</li>
+        )}
+      </ul>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1.5fr_1fr_80px] sm:items-end">
+        <Field label="العلاقة">
+          <Select
+            value={f.direction}
+            onChange={(e) =>
+              setF({ ...f, direction: e.target.value as typeof f.direction })
+            }
+          >
+            <option value="predecessor">نادٍ سابق لهذا النادي</option>
+            <option value="successor">نادٍ لاحق لهذا النادي</option>
+          </Select>
+        </Field>
+        <Field label="النادي الآخر">
+          <Combobox
+            options={(teams.data ?? [])
+              .filter((t) => t.id !== teamId)
+              .map((t) => ({ id: t.id, label: t.name_ar }))}
+            value={f.other}
+            onChange={(v) => setF({ ...f, other: v })}
+            placeholder="النادي…"
+          />
+        </Field>
+        <Field label="النوع">
+          <Select
+            value={f.kind}
+            onChange={(e) => setF({ ...f, kind: e.target.value })}
+          >
+            {LINEAGE_KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="السنة">
+          <Input
+            type="number"
+            dir="ltr"
+            value={f.year}
+            onChange={(e) => setF({ ...f, year: e.target.value })}
+          />
+        </Field>
+      </div>
+      <Field label="ملاحظة">
+        <Input
+          value={f.notes}
+          onChange={(e) => setF({ ...f, notes: e.target.value })}
+        />
+      </Field>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={f.combine}
+          onChange={(e) => setF({ ...f, combine: e.target.checked })}
+        />
+        دمج سجلات الناديين في الإحصائيات (فقط عند وجود قاعدة تاريخية واضحة)
+      </label>
+      <Button
+        type="button"
+        onClick={() => add.mutate()}
+        disabled={add.isPending}
+        className="self-start"
+      >
+        إضافة
+      </Button>
+      {(add.error || del.error) && (
+        <p className="text-sm text-red-600">
+          {String(((add.error ?? del.error) as any)?.message ?? '')}
+        </p>
+      )}
+    </Card>
+  )
+}

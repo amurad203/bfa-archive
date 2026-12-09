@@ -42,6 +42,7 @@ const navItems: Array<{ to: string; label: string; end?: boolean }> = [
   { to: '/admin/seasons', label: 'المواسم' },
   { to: '/admin/sources', label: 'المصادر' },
   { to: '/admin/rankings', label: 'تصنيف الفيفا' },
+  { to: '/admin/heritage', label: 'الديربيات والعائلات' },
   { to: '/admin/review', label: 'المراجعة' },
   { to: '/admin/export', label: 'تصدير البيانات' },
 ]

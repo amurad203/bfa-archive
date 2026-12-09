@@ -23,6 +23,12 @@ import {
   ShirtsEncyclopedia,
   TransfersEncyclopedia,
 } from '@/pages/public/encyclopedia2'
+import {
+  DerbiesPage,
+  DerbyDetail,
+  FamiliesPage,
+  HistoricalClubsPage,
+} from '@/pages/public/encyclopedia3'
 import { StatisticsCenter } from '@/pages/public/Statistics'
 import { RecordsPage } from '@/pages/public/records'
 import {
@@ -58,6 +64,7 @@ import { MatchForm } from '@/pages/admin/MatchForm'
 import { ReviewQueue } from '@/pages/admin/ReviewQueue'
 import { ExportPage } from '@/pages/admin/ExportPage'
 import { RankingsAdmin } from '@/pages/admin/RankingsAdmin'
+import { HeritageAdmin } from '@/pages/admin/HeritageAdmin'
 import {
   PlayersList,
   PlayerForm,
@@ -135,6 +142,13 @@ export default function App() {
               path="encyclopedia/interim-coaches"
               element={<InterimCoachesEncyclopedia />}
             />
+            <Route path="encyclopedia/derbies" element={<DerbiesPage />} />
+            <Route path="encyclopedia/derbies/:id" element={<DerbyDetail />} />
+            <Route path="encyclopedia/families" element={<FamiliesPage />} />
+            <Route
+              path="encyclopedia/historical-clubs"
+              element={<HistoricalClubsPage />}
+            />
             <Route path="statistics" element={<StatisticsCenter />} />
             <Route path="records" element={<RecordsPage />} />
             <Route path="coaches" element={<CoachesPage />} />
@@ -189,6 +203,7 @@ export default function App() {
               <Route path="sources/:id/edit" element={<SourceForm />} />
               <Route path="review" element={<ReviewQueue />} />
               <Route path="rankings" element={<RankingsAdmin />} />
+              <Route path="heritage" element={<HeritageAdmin />} />
               <Route path="export" element={<ExportPage />} />
             </Route>
           </Route>

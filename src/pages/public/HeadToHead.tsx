@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTeams } from '@/lib/refData'
+import { supabase } from '@/lib/supabase'
 import { Combobox, type ComboOption } from '@/components/Combobox'
 import { Crest } from '@/components/Crest'
 import { Card, EmptyState, Spinner } from '@/components/ui'
@@ -218,6 +219,7 @@ export function HeadToHead() {
         <EmptyState title="لا توجد مباريات موثقة بين الفريقين بعد" />
       ) : (
         <>
+          <DerbyBanner a={a} b={b} />
           <Hero v={view} />
 
           <FilterPanel
@@ -574,5 +576,34 @@ function ScopeLine({
       <span className="ltr-nums">{c.goalsInScores}</span> في النتائج، والحكم
       معروف في <span className="ltr-nums">{c.withReferee}</span> مواجهة.
     </p>
+  )
+}
+
+/** Shown when the admin has registered this pair as a derby (brief §14). */
+function DerbyBanner({ a, b }: { a: string; b: string }) {
+  const { data } = useQuery({
+    queryKey: ['derby-of', a, b],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('rivalries')
+        .select('id, name_ar')
+        .or(
+          `and(team_a_id.eq.${a},team_b_id.eq.${b}),and(team_a_id.eq.${b},team_b_id.eq.${a})`,
+        )
+        .maybeSingle()
+      return error ? null : (data as { id: string; name_ar: string } | null)
+    },
+  })
+  if (!data) return null
+  return (
+    <Link
+      to={`/encyclopedia/derbies/${data.id}`}
+      className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 hover:border-amber-400"
+    >
+      <span>
+        ⚔️ <b>{data.name_ar}</b>
+      </span>
+      <span className="text-xs">تاريخ المواجهة ←</span>
+    </Link>
   )
 }

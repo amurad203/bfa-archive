@@ -17,7 +17,7 @@ import {
 } from '@/components/ui'
 import { ImageUpload } from '@/components/ImageUpload'
 import { AuditTimeline } from '@/components/AuditTimeline'
-import { TeamNames } from './PersonExtras'
+import { TeamLineage, TeamNames } from './PersonExtras'
 
 const schema = z
   .object({
@@ -36,6 +36,19 @@ const schema = z
       )
       .optional(),
     home_stadium_id: z.string().uuid().optional().or(z.literal('')),
+    status: z.string().optional(),
+    dissolved_year: z
+      .preprocess(
+        (v) => (v === '' || v == null ? undefined : Number(v)),
+        z.number().int().gte(1800).lte(2100).optional(),
+      )
+      .optional(),
+    revived_year: z
+      .preprocess(
+        (v) => (v === '' || v == null ? undefined : Number(v)),
+        z.number().int().gte(1800).lte(2100).optional(),
+      )
+      .optional(),
     notes: z.string().trim().optional(),
   })
   .refine((v) => v.team_type !== 'national_team' || !!v.age_category, {
@@ -117,6 +130,9 @@ export function TeamForm() {
         country_code: existing.country_code ?? 'BH',
         founded_year: existing.founded_year ?? undefined,
         home_stadium_id: existing.home_stadium_id ?? '',
+        status: existing.status ?? '',
+        dissolved_year: existing.dissolved_year ?? undefined,
+        revived_year: existing.revived_year ?? undefined,
         notes: existing.notes ?? '',
       })
       setLogo(existing.logo_url ?? null)
@@ -142,6 +158,9 @@ export function TeamForm() {
         country_code: parsed.country_code,
         founded_year: parsed.founded_year ?? null,
         home_stadium_id: parsed.home_stadium_id || null,
+        status: parsed.status || null,
+        dissolved_year: parsed.dissolved_year ?? null,
+        revived_year: parsed.revived_year ?? null,
         logo_url: logo,
         colors:
           colors.primary || colors.secondary
@@ -271,6 +290,24 @@ export function TeamForm() {
             />
           </Field>
 
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label="حالة النادي">
+              <Select {...register('status')}>
+                <option value="">غير موثقة</option>
+                <option value="active">نشط</option>
+                <option value="merged">اندمج</option>
+                <option value="dissolved">تم حله</option>
+                <option value="inactive">متوقف عن المشاركة</option>
+              </Select>
+            </Field>
+            <Field label="سنة التوقف أو الحل">
+              <Input type="number" dir="ltr" {...register('dissolved_year')} />
+            </Field>
+            <Field label="سنة العودة للنشاط">
+              <Input type="number" dir="ltr" {...register('revived_year')} />
+            </Field>
+          </div>
+
           <Field
             label="ألوان الفريق"
             hint="اختياري — اتركها فارغة إن لم تكن موثقة"
@@ -343,6 +380,7 @@ export function TeamForm() {
       </Card>
 
       {isEdit && id && <TeamNames teamId={id} />}
+      {isEdit && id && <TeamLineage teamId={id} />}
 
       {isEdit && id && (
         <Card className="mt-4">
