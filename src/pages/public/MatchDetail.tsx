@@ -507,6 +507,13 @@ export function MatchDetail() {
         </Card>
       )}
 
+      <H2HSummary
+        matchId={m.id}
+        date={m.match_date}
+        home={{ id: m.home?.id, name: m.home?.name_ar ?? '—' }}
+        away={{ id: m.away?.id, name: m.away?.name_ar ?? '—' }}
+      />
+
       {/* Sources */}
       {data.links.length > 0 && (
         <Card>
@@ -992,5 +999,75 @@ function LineupRow({
         )}
       </span>
     </li>
+  )
+}
+
+/** The two teams' record before and including this match (brief §23). */
+function H2HSummary({
+  matchId,
+  date,
+  home,
+  away,
+}: {
+  matchId: string
+  date: string
+  home: { id: string; name: string }
+  away: { id: string; name: string }
+}) {
+  const { data } = useQuery({
+    queryKey: ['match-h2h', home.id, away.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('matches')
+        .select(
+          'id, match_date, status, home_team_id, away_team_id, home_score, away_score',
+        )
+        .or(
+          `and(home_team_id.eq.${home.id},away_team_id.eq.${away.id}),and(home_team_id.eq.${away.id},away_team_id.eq.${home.id})`,
+        )
+        .is('deleted_at', null)
+      return (data ?? []) as {
+        id: string
+        match_date: string
+        status: string
+        home_team_id: string
+        away_team_id: string
+        home_score: number | null
+        away_score: number | null
+      }[]
+    },
+  })
+  if (!data || data.length < 2) return null
+  const upTo = data.filter((x) => x.match_date <= date || x.id === matchId)
+  let hw = 0
+  let d = 0
+  let aw = 0
+  for (const x of upTo) {
+    if (x.status !== 'played' || x.home_score == null || x.away_score == null)
+      continue
+    const hs = x.home_team_id === home.id ? x.home_score : x.away_score
+    const as = x.home_team_id === home.id ? x.away_score : x.home_score
+    if (hs > as) hw++
+    else if (hs < as) aw++
+    else d++
+  }
+  return (
+    <Card className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-bold text-zinc-700">سجل المواجهات المباشرة</h2>
+        <Link
+          to={`/head-to-head?a=${home.id}&b=${away.id}`}
+          className="text-xs font-medium text-brand-700 hover:underline"
+        >
+          كل المواجهات ({data.length}) ←
+        </Link>
+      </div>
+      <p className="text-sm text-ink">
+        حتى هذه المباراة: {home.name}{' '}
+        <span className="ltr-nums font-bold">{hw}</span> فوز ·{' '}
+        <span className="ltr-nums font-bold">{d}</span> تعادل · {away.name}{' '}
+        <span className="ltr-nums font-bold">{aw}</span> فوز
+      </p>
+    </Card>
   )
 }
