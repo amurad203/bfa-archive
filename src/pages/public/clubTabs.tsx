@@ -478,6 +478,7 @@ export function RegisterTab({
   const [pos, setPos] = useState('')
   const [season, setSeason] = useState('')
   const [nat, setNat] = useState('')
+  const [comp, setComp] = useState('')
   const [sort, setSort] = useState<SortKey>('apps')
   if (!all) return <Spinner label="جارٍ تحليل المشاركات…" />
   if (all.length === 0) return <EmptyState title="لا لاعبون موثقون بعد" />
@@ -511,12 +512,18 @@ export function RegisterTab({
     .filter((r) => !pos || r.position === pos)
     .filter((r) => !season || r.seasons.includes(season))
     .filter((r) => !nat || r.country === nat)
+    .filter((r) => !comp || r.csIds.includes(comp))
     .sort(
       (a, b) =>
         val(b) - val(a) ||
         b.apps - a.apps ||
         a.name.localeCompare(b.name, 'ar'),
     )
+  const comps = new Map<string, string>()
+  for (const m of matches) if (m.cs) comps.set(m.cs.id, competitionLabel(m))
+  const captains = all
+    .filter((r) => r.captaincies > 0)
+    .sort((a, b) => b.captaincies - a.captaincies)
   const foreign = all.filter((r) => r.country && r.country !== local).length
   return (
     <div className="flex flex-col gap-4">
@@ -531,7 +538,7 @@ export function RegisterTab({
         {club && <StatTile label="محترفون (أجانب)" value={foreign} />}
         {club && <StatTile label="الجنسيات" value={nats.size} />}
       </TileGrid>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         <Input
           placeholder="بحث عن لاعب…"
           value={q}
@@ -588,6 +595,20 @@ export function RegisterTab({
               {s}
             </option>
           ))}
+        </Select>
+        <Select
+          value={comp}
+          onChange={(e) => setComp(e.target.value)}
+          aria-label="البطولة"
+        >
+          <option value="">كل البطولات</option>
+          {[...comps.entries()]
+            .sort((a, b) => b[1].localeCompare(a[1], 'ar'))
+            .map(([csId, label]) => (
+              <option key={csId} value={csId}>
+                {label}
+              </option>
+            ))}
         </Select>
         <Select
           value={sort}
@@ -653,6 +674,25 @@ export function RegisterTab({
           ],
         }))}
       />
+      {captains.length > 0 && (
+        <Section title="قادة الفريق" count={captains.length}>
+          <div className="flex flex-wrap gap-2">
+            {captains.map((r) => (
+              <Link
+                key={r.playerId}
+                to={`/players/${r.playerId}`}
+                className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-1.5 text-sm hover:border-brand-400"
+              >
+                <Crest value={r.photo} name={r.name} size={22} />
+                {r.name}
+                <span className="ltr-nums rounded-full bg-brand-600 px-1.5 text-[10px] font-bold text-white">
+                  C×{r.captaincies}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </Section>
+      )}
       <p className="text-[11px] text-ink-soft">
         تُحتسب المشاركة من التشكيلة (دون قائمة الاحتياط) أو من حدث موثق داخل
         الملعب. الدقائق تظهر فقط حيث سُجلت. «بطولات»: نسخ تُوج فيها الفريق وشارك

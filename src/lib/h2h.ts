@@ -53,6 +53,7 @@ export interface HApp {
   participation: string | null
   position: string | null
   shirt_number: number | null
+  is_captain: boolean
   minute_in: number | null
   minute_out: number | null
   minutes_played: number | null
@@ -174,7 +175,7 @@ export async function loadEvents(list: HMatch[]): Promise<EventData> {
     await Promise.all([
       fetchIn<HApp>(
         'appearances',
-        'match_id, team_id, player_id, is_starter, participation, position, shirt_number, minute_in, minute_out, minutes_played',
+        'match_id, team_id, player_id, is_starter, is_captain, participation, position, shirt_number, minute_in, minute_out, minutes_played',
         'match_id',
         ids,
         live,

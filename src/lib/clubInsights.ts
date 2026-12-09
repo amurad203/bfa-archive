@@ -453,6 +453,9 @@ export interface RegisterRow {
   yellows: number
   reds: number
   titles: number
+  captaincies: number
+  /** Competition seasons he took part in (for squad lists per tournament). */
+  csIds: string[]
   seasons: string[]
   shirts: number[]
   first: string
@@ -487,6 +490,8 @@ export function playerRegister(teamId: string, d: EventData): RegisterRow[] {
         yellows: 0,
         reds: 0,
         titles: 0,
+        captaincies: 0,
+        csIds: [],
         seasons: [],
         shirts: [],
         first: m.match_date,
@@ -505,6 +510,8 @@ export function playerRegister(teamId: string, d: EventData): RegisterRow[] {
     if (m.match_date < r.first) r.first = m.match_date
     if (m.match_date > r.last) r.last = m.match_date
     if (m.cs?.id && m.cs.champion_team_id === teamId) r.cs.add(m.cs.id)
+    if (m.cs?.id && !r.csIds.includes(m.cs.id)) r.csIds.push(m.cs.id)
+    if (p.app?.is_captain) r.captaincies++
     rows.set(p.playerId, r)
   }
   for (const a of d.apps) {
