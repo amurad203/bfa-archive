@@ -601,3 +601,114 @@ export function TeamNames({ teamId }: { teamId: string }) {
     </Card>
   )
 }
+
+/** Capacity changes over the years (brief §6). */
+export function StadiumCapacities({ stadiumId }: { stadiumId: string }) {
+  const qc = useQueryClient()
+  const key = ['admin-capacities', stadiumId]
+  const list = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('stadium_capacities')
+        .select('id, from_year, capacity, notes')
+        .eq('stadium_id', stadiumId)
+        .order('from_year', { nullsFirst: true })
+      if (error) return null
+      return (data ?? []) as any[]
+    },
+  })
+  const empty = { year: '', capacity: '', notes: '' }
+  const [f, setF] = useState(empty)
+  const done = () => {
+    qc.invalidateQueries({ queryKey: key })
+    qc.invalidateQueries({ queryKey: ['stadium-extras', stadiumId] })
+  }
+  const add = useMutation({
+    mutationFn: async () => {
+      if (!Number(f.capacity)) throw new Error('اكتب السعة')
+      const { error } = await supabase.from('stadium_capacities').insert({
+        stadium_id: stadiumId,
+        from_year: f.year ? Number(f.year) : null,
+        capacity: Number(f.capacity),
+        notes: f.notes.trim() || null,
+      })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      setF(empty)
+      done()
+    },
+  })
+  const del = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('stadium_capacities')
+        .delete()
+        .eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: done,
+  })
+  if (list.data === null) return null
+  return (
+    <Card className="mt-4 flex flex-col gap-3">
+      <h2 className="font-bold text-zinc-700">تغيرات السعة الجماهيرية</h2>
+      <ul className="flex flex-col gap-1.5">
+        {(list.data ?? []).map((c) => (
+          <Row key={c.id} onDelete={() => del.mutate(c.id)}>
+            <span className="ltr-nums text-xs text-ink-soft">
+              {c.from_year ?? '؟'}
+            </span>
+            <b className="ltr-nums">
+              {Number(c.capacity).toLocaleString('en')}
+            </b>
+            {c.notes && (
+              <span className="text-xs text-ink-soft">{c.notes}</span>
+            )}
+          </Row>
+        ))}
+        {list.data?.length === 0 && (
+          <li className="text-xs text-ink-soft">لا تغيرات مسجلة.</li>
+        )}
+      </ul>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_2fr_auto] sm:items-end">
+        <Field label="من سنة">
+          <Input
+            type="number"
+            dir="ltr"
+            value={f.year}
+            onChange={(e) => setF({ ...f, year: e.target.value })}
+          />
+        </Field>
+        <Field label="السعة">
+          <Input
+            type="number"
+            dir="ltr"
+            value={f.capacity}
+            onChange={(e) => setF({ ...f, capacity: e.target.value })}
+          />
+        </Field>
+        <Field label="ملاحظة">
+          <Input
+            value={f.notes}
+            placeholder="مثل: بعد التوسعة"
+            onChange={(e) => setF({ ...f, notes: e.target.value })}
+          />
+        </Field>
+        <Button
+          type="button"
+          onClick={() => add.mutate()}
+          disabled={add.isPending}
+        >
+          إضافة
+        </Button>
+      </div>
+      {(add.error || del.error) && (
+        <p className="text-sm text-red-600">
+          {String(((add.error ?? del.error) as any)?.message ?? '')}
+        </p>
+      )}
+    </Card>
+  )
+}

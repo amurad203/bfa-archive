@@ -301,6 +301,7 @@ export function GenericEntityForm({
                           ? 'ltr'
                           : undefined)
                       }
+                      step={f.type === 'number' ? 'any' : undefined}
                       value={values[f.name] ?? ''}
                       onChange={(e) => set(f.name, e.target.value)}
                     />

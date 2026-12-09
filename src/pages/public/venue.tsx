@@ -19,6 +19,10 @@ import {
 import { Score } from '@/components/Score'
 import { Card, EmptyState, Select, Spinner } from '@/components/ui'
 import { EditLinkSolid } from '@/components/EditLink'
+import { StoredImage } from '@/components/StoredImage'
+import { Tabs } from '@/components/Tabs'
+import { useStadiumExtras } from '@/lib/stadiumInsights'
+import { StadiumRecordsTab } from './stadiumTabs'
 import {
   MatchList,
   RecordBar,
@@ -244,8 +248,16 @@ function countByStadium(matches: MatchRow[]) {
 }
 
 // ---------------------------------------------------------------------------
+const STATUS: Record<string, { label: string; cls: string }> = {
+  active: { label: 'قيد الاستخدام', cls: 'bg-emerald-50 text-emerald-700' },
+  renovation: { label: 'قيد التجديد', cls: 'bg-amber-50 text-amber-700' },
+  closed: { label: 'مغلق', cls: 'bg-zinc-100 text-zinc-600' },
+  demolished: { label: 'مهدوم', cls: 'bg-red-50 text-red-700' },
+}
+
 export function StadiumDetail() {
   const { id } = useParams()
+  const extras = useStadiumExtras(id!)
   const { data, isLoading } = useQuery({
     queryKey: ['venue-stadium', id],
     queryFn: async () => {
@@ -274,42 +286,111 @@ export function StadiumDetail() {
         <div className="absolute end-3 top-3">
           <EditLinkSolid to={`/admin/stadiums/${id}/edit`} />
         </div>
-        <h1 className="text-2xl font-extrabold text-zinc-800">🏟 {s.name_ar}</h1>
-        {s.name_en && <p className="text-sm text-zinc-400">{s.name_en}</p>}
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-600">
-          {s.city && (
-            <Link
-              to={`/cities/${encodeURIComponent(s.city)}`}
-              className="hover:text-brand-700"
-            >
-              المدينة: {s.city}
-            </Link>
-          )}
-          {s.country && (
-            <Link
-              to={`/countries/${s.country.code}`}
-              className="hover:text-brand-700"
-            >
-              {s.country.flag_emoji} {s.country.name_ar}
-            </Link>
-          )}
-          {s.opened_year && (
-            <span>
-              الافتتاح: <span className="ltr-nums">{s.opened_year}</span>
-            </span>
-          )}
-          {s.capacity && (
-            <span>
-              السعة:{' '}
-              <span className="ltr-nums">
-                {s.capacity.toLocaleString('en')}
-              </span>
-            </span>
-          )}
-          {s.surface && <span>{surface[s.surface] ?? s.surface}</span>}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <StoredImage
+            value={s.photo_url}
+            alt={s.name_ar}
+            className="h-32 w-full rounded-xl object-cover sm:w-56"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-extrabold text-zinc-800">
+                🏟 {s.name_ar}
+              </h1>
+              {s.status && STATUS[s.status] && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS[s.status].cls}`}
+                >
+                  {STATUS[s.status].label}
+                  {s.closed_year ? ` (${s.closed_year})` : ''}
+                </span>
+              )}
+            </div>
+            {s.name_en && <p className="text-sm text-zinc-400">{s.name_en}</p>}
+            {(s.former_names ?? []).length > 0 && (
+              <p className="mt-1 text-xs text-ink-soft">
+                أسماء سابقة: {s.former_names.join('، ')}
+              </p>
+            )}
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-600">
+              {s.city && (
+                <Link
+                  to={`/cities/${encodeURIComponent(s.city)}`}
+                  className="hover:text-brand-700"
+                >
+                  المدينة: {s.city}
+                </Link>
+              )}
+              {s.country && (
+                <Link
+                  to={`/countries/${s.country.code}`}
+                  className="hover:text-brand-700"
+                >
+                  {s.country.flag_emoji} {s.country.name_ar}
+                </Link>
+              )}
+              {s.opened_year && (
+                <span>
+                  الافتتاح: <span className="ltr-nums">{s.opened_year}</span>
+                </span>
+              )}
+              {s.capacity && (
+                <span>
+                  السعة:{' '}
+                  <span className="ltr-nums">
+                    {s.capacity.toLocaleString('en')}
+                  </span>
+                </span>
+              )}
+              {s.surface && <span>{surface[s.surface] ?? s.surface}</span>}
+              {s.latitude != null && s.longitude != null && (
+                <a
+                  href={`https://www.openstreetmap.org/?mlat=${s.latitude}&mlon=${s.longitude}#map=16/${s.latitude}/${s.longitude}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-brand-700 hover:underline"
+                >
+                  📍 الموقع على الخريطة
+                </a>
+              )}
+            </div>
+            {(extras.data?.capacities ?? []).length > 0 && (
+              <p className="mt-2 text-xs text-ink-soft">
+                تغيّر السعة:{' '}
+                {extras.data!.capacities.map((c, i) => (
+                  <span key={c.id}>
+                    {c.from_year ? (
+                      <span className="ltr-nums">{c.from_year}</span>
+                    ) : (
+                      'قبل ذلك'
+                    )}
+                    :{' '}
+                    <span className="ltr-nums">
+                      {c.capacity.toLocaleString('en')}
+                    </span>
+                    {c.notes ? ` (${c.notes})` : ''}
+                    {i < extras.data!.capacities.length - 1 ? ' ← ' : ''}
+                  </span>
+                ))}
+              </p>
+            )}
+          </div>
         </div>
       </Card>
-      <VenueView matches={data.matches} />
+      <Tabs
+        items={[
+          {
+            id: 'overview',
+            label: 'نظرة عامة',
+            render: () => <VenueView matches={data.matches} />,
+          },
+          {
+            id: 'records',
+            label: 'السجلات والأرقام',
+            render: () => <StadiumRecordsTab id={id!} />,
+          },
+        ]}
+      />
     </div>
   )
 }

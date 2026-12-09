@@ -1,5 +1,10 @@
 import { EntityListPage } from '@/components/EntityListPage'
-import { CoachStints, PersonAwards, PlayerTransfers } from './PersonExtras'
+import {
+  CoachStints,
+  PersonAwards,
+  PlayerTransfers,
+  StadiumCapacities,
+} from './PersonExtras'
 import {
   GenericEntityForm,
   type FieldDef,
@@ -319,6 +324,46 @@ const stadiumFields: FieldDef[] = [
   },
   { name: 'surface', label: 'الأرضية', type: 'select', options: surfaceOpts },
   { name: 'opened_year', label: 'سنة الافتتاح', type: 'number' },
+  {
+    name: 'former_names',
+    label: 'أسماء سابقة',
+    type: 'list',
+    full: true,
+    hint: 'افصل بينها بفاصلة',
+  },
+  {
+    name: 'status',
+    label: 'حالة الملعب',
+    type: 'select',
+    options: [
+      { value: 'active', label: 'قيد الاستخدام' },
+      { value: 'renovation', label: 'قيد التجديد' },
+      { value: 'closed', label: 'مغلق' },
+      { value: 'demolished', label: 'مهدوم' },
+    ],
+  },
+  { name: 'closed_year', label: 'سنة الإغلاق أو الهدم', type: 'number' },
+  {
+    name: 'latitude',
+    label: 'خط العرض',
+    type: 'number',
+    dir: 'ltr',
+    hint: 'مثل 26.2235',
+  },
+  {
+    name: 'longitude',
+    label: 'خط الطول',
+    type: 'number',
+    dir: 'ltr',
+    hint: 'مثل 50.5876',
+  },
+  {
+    name: 'photo_url',
+    label: 'صورة الملعب',
+    type: 'image',
+    folder: 'stadiums',
+    full: true,
+  },
   { name: 'notes', label: 'ملاحظات', type: 'textarea', full: true },
 ]
 export function StadiumsList() {
@@ -349,6 +394,7 @@ export function StadiumForm() {
       titleEdit="تعديل ملعب"
       nameField="name_ar"
       fields={stadiumFields}
+      extra={(id) => <StadiumCapacities stadiumId={id} />}
     />
   )
 }
