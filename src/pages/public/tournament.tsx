@@ -1,6 +1,7 @@
 // Tournaments: competitions index, a competition's history across editions,
 // and one edition (competition season) with matches by stage, tables,
 // scorers, team squads and edition statistics.
+import { CompetitionRecordsTab, EditionInfoTab } from './competitionTabs'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -273,7 +274,7 @@ export function CompetitionDetail() {
           supabase
             .from('competition_seasons')
             .select(
-              `id, season:season_id(label), competition:competition_id(competition_type),
+              `id, format, season:season_id(label), competition:competition_id(competition_type),
                champion:champion_team_id(id, name_ar, logo_url), runner_up:runner_up_team_id(id, name_ar, logo_url)`,
             )
             .eq('competition_id', id!),
@@ -306,15 +307,18 @@ export function CompetitionDetail() {
   })
   const rows = useMemo(() => {
     if (!data) return []
-    return data.editions
-      .map((e) => {
-        const ms = data.matches.filter((m) => m.cs?.id === e.id)
-        return { e, ms, h: honours(e, ms) }
-      })
-      .filter((r) => r.ms.length > 0)
-      .sort((a, b) =>
-        (b.e.season?.label ?? '').localeCompare(a.e.season?.label ?? ''),
-      )
+    return (
+      data.editions
+        .map((e) => {
+          const ms = data.matches.filter((m) => m.cs?.id === e.id)
+          return { e, ms, h: honours(e, ms) }
+        })
+        // Editions with a recorded champion show even before their matches.
+        .filter((r) => r.ms.length > 0 || r.e.champion)
+        .sort((a, b) =>
+          (b.e.season?.label ?? '').localeCompare(a.e.season?.label ?? ''),
+        )
+    )
   }, [data])
   if (isLoading) return <Spinner />
   if (!data?.comp)
@@ -357,8 +361,15 @@ export function CompetitionDetail() {
         <Crest value={c.logo_url} name={c.name_ar} size={56} />
         <div>
           <h1 className="text-2xl font-extrabold text-zinc-800">{c.name_ar}</h1>
+          {(c.former_names ?? []).length > 0 && (
+            <p className="text-xs text-ink-soft">
+              أسماء سابقة: {c.former_names.join('، ')}
+            </p>
+          )}
           <p className="text-sm text-ink-soft">
             {TYPE_LABEL[c.competition_type] ?? ''}
+            {c.tier ? ` · الدرجة ${c.tier}` : ''}
+            {c.founded_year ? ` · منذ ${c.founded_year}` : ''}
             {c.organizer ? ` · ${c.organizer}` : ''} ·{' '}
             <span className="ltr-nums">{rows.length}</span> نسخة ·{' '}
             <span className="ltr-nums">{data.matches.length}</span> مباراة
@@ -444,6 +455,17 @@ export function CompetitionDetail() {
                   pens: s.pens,
                   team: null,
                 }))}
+              />
+            ),
+          },
+          {
+            id: 'records',
+            label: 'السجلات والأرقام',
+            render: () => (
+              <CompetitionRecordsTab
+                id={id!}
+                editions={data.editions}
+                matches={data.matches}
               />
             ),
           },
@@ -733,7 +755,10 @@ export function CompetitionSeasonDetail() {
       </Card>
 
       {matches.length === 0 ? (
-        <EmptyState title="لا مباريات بعد" />
+        <>
+          <EmptyState title="لا مباريات بعد" />
+          <EditionInfoTab csId={id!} format={cs.format} matches={matches} />
+        </>
       ) : (
         <Tabs
           items={[
@@ -803,6 +828,17 @@ export function CompetitionSeasonDetail() {
               id: 'stats',
               label: 'الإحصائيات',
               render: () => <EditionStats data={data} />,
+            },
+            {
+              id: 'info',
+              label: 'النظام والقوانين',
+              render: () => (
+                <EditionInfoTab
+                  csId={id!}
+                  format={cs.format}
+                  matches={matches}
+                />
+              ),
             },
           ]}
         />

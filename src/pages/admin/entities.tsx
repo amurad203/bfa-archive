@@ -1,4 +1,5 @@
 import { EntityListPage } from '@/components/EntityListPage'
+import { EditionsEditor } from './EditionsEditor'
 import {
   CoachStints,
   PersonAwards,
@@ -468,6 +469,20 @@ const competitionFields: FieldDef[] = [
     options: scopeOpts,
     required: true,
   },
+  { name: 'founded_year', label: 'سنة الانطلاق', type: 'number' },
+  {
+    name: 'tier',
+    label: 'الدرجة',
+    type: 'number',
+    hint: 'للدوريات: 1 = الدرجة الأولى، 2 = الثانية…',
+  },
+  {
+    name: 'former_names',
+    label: 'أسماء سابقة',
+    type: 'list',
+    full: true,
+    hint: 'افصل بينها بفاصلة',
+  },
   {
     name: 'logo_url',
     label: 'شعار البطولة',
@@ -505,6 +520,7 @@ export function CompetitionForm() {
       titleEdit="تعديل بطولة"
       nameField="name_ar"
       fields={competitionFields}
+      extra={(id) => <EditionsEditor competitionId={id} />}
     />
   )
 }
