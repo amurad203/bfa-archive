@@ -1,5 +1,5 @@
 import { EntityListPage } from '@/components/EntityListPage'
-import { PersonAwards, PlayerTransfers } from './PersonExtras'
+import { CoachStints, PersonAwards, PlayerTransfers } from './PersonExtras'
 import {
   GenericEntityForm,
   type FieldDef,
@@ -162,8 +162,28 @@ const coachFields: FieldDef[] = [
     full: true,
   },
   { name: 'name_en', label: 'الاسم بالإنجليزية', type: 'text', dir: 'ltr' },
+  {
+    name: 'alt_names',
+    label: 'أسماء وتهجئات أخرى',
+    type: 'list',
+    full: true,
+    hint: 'افصل بينها بفاصلة',
+  },
   { name: 'nationality_country_code', label: 'الجنسية', type: 'country' },
   { name: 'date_of_birth', label: 'تاريخ الميلاد', type: 'date' },
+  { name: 'birth_place', label: 'مكان الميلاد', type: 'text' },
+  {
+    name: 'death_date',
+    label: 'تاريخ الوفاة',
+    type: 'date',
+    revealLabel: 'متوفى',
+  },
+  {
+    name: 'player_id',
+    label: 'صفحته كلاعب',
+    type: 'player',
+    revealLabel: 'كان لاعبًا مسجلًا في الأرشيف',
+  },
   {
     name: 'photo_url',
     label: 'صورة المدرب',
@@ -204,6 +224,12 @@ export function CoachForm() {
       dedupeField="name_ar"
       dedupeLink="/coaches"
       fields={coachFields}
+      extra={(id) => (
+        <>
+          <CoachStints coachId={id} />
+          <PersonAwards column="coach_id" personId={id} />
+        </>
+      )}
     />
   )
 }

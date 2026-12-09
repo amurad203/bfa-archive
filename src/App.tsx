@@ -8,6 +8,7 @@ import { Login } from '@/pages/Login'
 import { MatchDetail } from '@/pages/public/MatchDetail'
 import { SearchPage } from '@/pages/public/SearchPage'
 import { PlayerCompare } from '@/pages/public/PlayerCompare'
+import { CoachCompare } from '@/pages/public/CoachCompare'
 import { HeadToHead } from '@/pages/public/HeadToHead'
 import { StatisticsCenter } from '@/pages/public/Statistics'
 import { RecordsPage } from '@/pages/public/records'
@@ -91,6 +92,7 @@ export default function App() {
             <Route path="statistics" element={<StatisticsCenter />} />
             <Route path="records" element={<RecordsPage />} />
             <Route path="coaches" element={<CoachesPage />} />
+            <Route path="coaches/compare" element={<CoachCompare />} />
             <Route path="coaches/:id" element={<CoachDetail />} />
             <Route path="referees" element={<RefereesPage />} />
             <Route path="referees/:id" element={<RefereeDetail />} />

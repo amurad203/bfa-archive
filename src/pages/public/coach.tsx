@@ -5,7 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useTeams } from '@/lib/refData'
-import { coachSpells, loadTeamMatches } from '@/lib/teamData'
+import { coachSpells, loadTeamMatches, type TeamMatch } from '@/lib/teamData'
 import {
   MATCH_COLS,
   byDateAsc,
@@ -34,6 +34,8 @@ import {
   TileGrid,
 } from '@/components/stats'
 import { PublicList } from './pages'
+import { AchievementsTab, OpponentsTab } from './coachTabs'
+import { loadStints, useCoachFacts } from '@/lib/coachInsights'
 
 /** "Opponent (gf - ga) year" from the team's side; a link unless nested. */
 function matchBrief(m: MatchRow, teamId: string, asLink = true) {
@@ -258,6 +260,10 @@ interface GoalRow {
   scorer: { id: string; name_ar: string; photo_url: string | null } | null
 }
 
+const NO_MATCHES: MatchRow[] = []
+const NO_TEAM = () => ''
+const NO_TEAM_MATCHES: { teamId: string; rows: TeamMatch[] }[] = []
+
 export function CoachDetail() {
   const { id } = useParams()
   const { data, isLoading } = useQuery({
@@ -281,7 +287,7 @@ export function CoachDetail() {
         m.home_coach_id === id ? m.home_team_id : m.away_team_id
       const ids = matches.map((m) => m.id)
       const teamByMatch = new Map(matches.map((m) => [m.id, teamOf(m)]))
-      const [apps, goals, teamMatches] = await Promise.all([
+      const [apps, goals, teamMatches, stints] = await Promise.all([
         fetchIn<AppRow>(
           'appearances',
           'player_id, team_id, match_id, is_starter, minutes_played, player:player_id(id, name_ar, photo_url)',
@@ -303,6 +309,7 @@ export function CoachDetail() {
             rows: await loadTeamMatches(t),
           })),
         ),
+        loadStints(id!),
       ])
       const spells = teamMatches
         .flatMap(({ teamId, rows }) => coachSpells(rows, teamId))
@@ -315,9 +322,17 @@ export function CoachDetail() {
         apps: apps.filter((a) => teamByMatch.get(a.match_id) === a.team_id),
         goals: goals.filter((g) => teamByMatch.get(g.match_id) === g.team_id),
         spells,
+        teamMatches,
+        stints,
       }
     },
   })
+  const { facts, names } = useCoachFacts(
+    id!,
+    data?.matches ?? NO_MATCHES,
+    data?.teamOf ?? NO_TEAM,
+    data?.teamMatches ?? NO_TEAM_MATCHES,
+  )
   if (isLoading) return <Spinner />
   if (!data?.coach)
     return <p className="p-8 text-center text-zinc-500">غير موجود.</p>
@@ -341,17 +356,46 @@ export function CoachDetail() {
             <h1 className="text-2xl font-extrabold text-zinc-800">
               {c.name_ar}
             </h1>
+            {(c.alt_names ?? []).length > 0 && (
+              <p className="text-xs text-ink-soft">
+                يُكتب أيضًا: {c.alt_names.join('، ')}
+              </p>
+            )}
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-500">
               {c.country && (
                 <span>
                   {c.country.flag_emoji} {c.country.name_ar}
                 </span>
               )}
-              {c.date_of_birth && (
+              {(c.date_of_birth || c.birth_place) && (
                 <span>
-                  الميلاد: <span className="ltr-nums">{c.date_of_birth}</span>
+                  الميلاد:{' '}
+                  {c.date_of_birth && (
+                    <span className="ltr-nums">{c.date_of_birth}</span>
+                  )}
+                  {c.date_of_birth && c.birth_place && ' — '}
+                  {c.birth_place}
                 </span>
               )}
+              {c.death_date && (
+                <span>
+                  الوفاة: <span className="ltr-nums">{c.death_date}</span>
+                </span>
+              )}
+              {c.player_id && (
+                <Link
+                  to={`/players/${c.player_id}`}
+                  className="font-medium text-brand-700 hover:underline"
+                >
+                  صفحته كلاعب
+                </Link>
+              )}
+              <Link
+                to={`/coaches/compare?ids=${id}`}
+                className="font-medium text-brand-700 hover:underline"
+              >
+                قارن
+              </Link>
               {asc.length > 0 && (
                 <span>
                   {durationText(
@@ -457,18 +501,32 @@ export function CoachDetail() {
                         return {
                           key: `${s.teamId}-${f.id}`,
                           cells: [
-                            <Link
+                            <span
                               key="t"
-                              to={`/clubs/${s.teamId}`}
-                              className="flex items-center gap-1.5 font-medium text-ink hover:text-brand-700"
+                              className="flex flex-wrap items-center gap-1.5"
                             >
-                              <Crest
-                                value={team?.logo_url}
-                                name={team?.name_ar}
-                                size={18}
-                              />
-                              {team?.name_ar}
-                            </Link>,
+                              <Link
+                                to={`/clubs/${s.teamId}`}
+                                className="flex items-center gap-1.5 font-medium text-ink hover:text-brand-700"
+                              >
+                                <Crest
+                                  value={team?.logo_url}
+                                  name={team?.name_ar}
+                                  size={18}
+                                />
+                                {team?.name_ar}
+                              </Link>
+                              {isInterim(
+                                data.stints,
+                                s.teamId,
+                                f.match_date,
+                                l.match_date,
+                              ) && (
+                                <span className="rounded-full bg-amber-50 px-1.5 text-[10px] font-medium text-amber-700">
+                                  مؤقت
+                                </span>
+                              )}
+                            </span>,
                             <span key="f" className="text-xs">
                               {matchBrief(f, s.teamId)}
                             </span>,
@@ -508,6 +566,18 @@ export function CoachDetail() {
                   perspective={data.teamOf}
                   numbered
                 />
+              ),
+            },
+            {
+              id: 'achievements',
+              label: 'الإنجازات والأرقام',
+              render: () => <AchievementsTab facts={facts} />,
+            },
+            {
+              id: 'opponents',
+              label: 'المنافسون والمدربون',
+              render: () => (
+                <OpponentsTab id={id!} facts={facts} names={names} />
               ),
             },
             {
@@ -561,6 +631,7 @@ function PlayersUsed({ apps, goals }: { apps: AppRow[]; goals: GoalRow[] }) {
         apps: number
         starts: number
         minutes: number
+        timed: number
         goals: number
       }
     >()
@@ -570,11 +641,16 @@ function PlayersUsed({ apps, goals }: { apps: AppRow[]; goals: GoalRow[] }) {
         apps: 0,
         starts: 0,
         minutes: 0,
+        timed: 0,
         goals: 0,
       }
       cur.apps++
       if (a.is_starter) cur.starts++
-      cur.minutes += a.minutes_played ?? 0
+      // Minutes only where recorded — never counted as 0 (brief §32).
+      if (a.minutes_played != null) {
+        cur.minutes += a.minutes_played
+        cur.timed++
+      }
       map.set(a.player_id, cur)
     }
     for (const g of goals) {
@@ -607,7 +683,7 @@ function PlayersUsed({ apps, goals }: { apps: AppRow[]; goals: GoalRow[] }) {
           </Link>,
           r.apps,
           r.starts,
-          r.minutes,
+          r.timed ? r.minutes : '—',
           r.goals,
         ],
       }))}
@@ -655,5 +731,26 @@ function Scorers({ goals }: { goals: GoalRow[] }) {
         ],
       }))}
     />
+  )
+}
+
+/** A spell counts as interim when a recorded interim/caretaker stint covers it. */
+function isInterim(
+  stints: {
+    team_id: string
+    start_date: string | null
+    end_date: string | null
+    role: string
+  }[],
+  teamId: string,
+  from: string,
+  to: string,
+) {
+  return stints.some(
+    (x) =>
+      x.team_id === teamId &&
+      (x.role === 'interim' || x.role === 'caretaker') &&
+      (!x.start_date || x.start_date <= to) &&
+      (!x.end_date || x.end_date >= from),
   )
 }

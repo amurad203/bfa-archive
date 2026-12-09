@@ -7,6 +7,31 @@ import { Button, Card, Field, Input, Select, Spinner, Textarea } from './ui'
 import { ImageUpload } from './ImageUpload'
 import { DuplicateWarning } from './DuplicateWarning'
 import { AuditTimeline } from './AuditTimeline'
+import { Combobox } from './Combobox'
+import { usePlayers } from '@/lib/refData'
+
+function PlayerPick({
+  value,
+  onChange,
+}: {
+  value: string | null
+  onChange: (v: string | null) => void
+}) {
+  const players = usePlayers()
+  return (
+    <Combobox
+      options={(players.data ?? []).map(
+        (p: { id: string; name_ar: string }) => ({
+          id: p.id,
+          label: p.name_ar,
+        }),
+      )}
+      value={value}
+      onChange={onChange}
+      placeholder="ابحث عن اللاعب…"
+    />
+  )
+}
 
 export type FieldDef = {
   name: string
@@ -21,6 +46,8 @@ export type FieldDef = {
     | 'image'
     /** text[] column, typed as comma-separated values. */
     | 'list'
+    /** uuid of a player, picked by name. */
+    | 'player'
   required?: boolean
   hint?: string
   dir?: 'rtl' | 'ltr'
@@ -249,6 +276,11 @@ export function GenericEntityForm({
                         </option>
                       ))}
                     </Select>
+                  ) : f.type === 'player' ? (
+                    <PlayerPick
+                      value={values[f.name] || null}
+                      onChange={(v) => set(f.name, v ?? '')}
+                    />
                   ) : f.type === 'country' ? (
                     <CountryPicker
                       value={values[f.name] || null}

@@ -338,3 +338,149 @@ export function PersonAwards({
     </Card>
   )
 }
+
+const COACH_ROLES = [
+  { value: 'head', label: 'مدرب دائم' },
+  { value: 'interim', label: 'مدرب مؤقت' },
+  { value: 'caretaker', label: 'مدرب طوارئ' },
+  { value: 'assistant', label: 'مساعد مدرب' },
+]
+
+/** Coaching stints: permanent vs interim spells with each team (brief §3). */
+export function CoachStints({ coachId }: { coachId: string }) {
+  const qc = useQueryClient()
+  const teams = useTeams()
+  const key = ['admin-stints', coachId]
+  const list = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('coaching_stints')
+        .select(
+          'id, team_id, start_date, end_date, role, team:team_id(name_ar)',
+        )
+        .eq('coach_id', coachId)
+        .order('start_date', { nullsFirst: false })
+      if (error) throw error
+      return (data ?? []) as any[]
+    },
+  })
+  const empty = {
+    team: null as string | null,
+    start: '',
+    end: '',
+    role: 'head',
+  }
+  const [f, setF] = useState(empty)
+  const done = () => {
+    qc.invalidateQueries({ queryKey: key })
+    qc.invalidateQueries({ queryKey: ['coach-profile', coachId] })
+  }
+  const add = useMutation({
+    mutationFn: async () => {
+      if (!f.team) throw new Error('اختر الفريق')
+      const { error } = await supabase.from('coaching_stints').insert({
+        coach_id: coachId,
+        team_id: f.team,
+        start_date: f.start || null,
+        end_date: f.end || null,
+        role: f.role,
+      })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      setF(empty)
+      done()
+    },
+  })
+  const del = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('coaching_stints')
+        .delete()
+        .eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: done,
+  })
+  return (
+    <Card className="mt-4 flex flex-col gap-3">
+      <h2 className="font-bold text-zinc-700">الفترات التدريبية</h2>
+      <p className="text-xs text-ink-soft">
+        تُستخدم لتمييز المدرب المؤقت من الدائم. الفترات في صفحة المدرب تُبنى من
+        مبارياته، وهذه الفترات المسجلة تضيف صفتها وتواريخها الرسمية.
+      </p>
+      <ul className="flex flex-col gap-1.5">
+        {(list.data ?? []).map((s) => (
+          <Row key={s.id} onDelete={() => del.mutate(s.id)}>
+            <b>{s.team?.name_ar}</b>
+            <span className="text-ink-soft">
+              {COACH_ROLES.find((r) => r.value === s.role)?.label ?? s.role}
+            </span>
+            <span className="ltr-nums text-xs text-ink-soft">
+              {s.start_date ?? '؟'} – {s.end_date ?? '…'}
+            </span>
+          </Row>
+        ))}
+        {list.data?.length === 0 && (
+          <li className="text-xs text-ink-soft">لا فترات مسجلة.</li>
+        )}
+      </ul>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1.5fr_1fr_1fr_1fr_auto] sm:items-end">
+        <div className="col-span-2 sm:col-span-1">
+          <Field label="الفريق">
+            <Combobox
+              options={(teams.data ?? []).map((t) => ({
+                id: t.id,
+                label: t.name_ar,
+              }))}
+              value={f.team}
+              onChange={(v) => setF({ ...f, team: v })}
+              placeholder="الفريق…"
+            />
+          </Field>
+        </div>
+        <Field label="الصفة">
+          <Select
+            value={f.role}
+            onChange={(e) => setF({ ...f, role: e.target.value })}
+          >
+            {COACH_ROLES.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="من">
+          <Input
+            type="date"
+            dir="ltr"
+            value={f.start}
+            onChange={(e) => setF({ ...f, start: e.target.value })}
+          />
+        </Field>
+        <Field label="إلى">
+          <Input
+            type="date"
+            dir="ltr"
+            value={f.end}
+            onChange={(e) => setF({ ...f, end: e.target.value })}
+          />
+        </Field>
+        <Button
+          type="button"
+          onClick={() => add.mutate()}
+          disabled={add.isPending}
+        >
+          إضافة
+        </Button>
+      </div>
+      {(add.error || del.error) && (
+        <p className="text-sm text-red-600">
+          {String(((add.error ?? del.error) as any)?.message ?? '')}
+        </p>
+      )}
+    </Card>
+  )
+}
