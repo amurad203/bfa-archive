@@ -42,6 +42,13 @@ import {
 } from '@/components/stats'
 import { StandingsTable } from '@/components/StandingsTable'
 import { CoachTimeline } from './coach'
+import {
+  ClubRecordsTab,
+  HistoryTab,
+  RegisterTab,
+  SeasonsTab,
+  TrophiesTab,
+} from './clubTabs'
 import { RankingChart } from '@/components/RankingChart'
 import { loadRankings, movements, releaseLabel } from '@/lib/rankings'
 
@@ -278,9 +285,19 @@ export function TeamDetail() {
               render: () => <MatchesTab id={id!} matches={data.matches} />,
             },
             {
+              id: 'trophies',
+              label: 'خزانة البطولات',
+              render: () => <TrophiesTab id={id!} matches={data.matches} />,
+            },
+            {
               id: 'tournaments',
-              label: 'البطولات',
+              label: 'المشاركات',
               render: () => <TournamentsTab id={id!} matches={data.matches} />,
+            },
+            {
+              id: 'seasons',
+              label: 'المواسم',
+              render: () => <SeasonsTab id={id!} matches={data.matches} />,
             },
             {
               id: 'opponents',
@@ -290,7 +307,14 @@ export function TeamDetail() {
             {
               id: 'players',
               label: 'اللاعبون',
-              render: () => <PlayersTab players={data.players} />,
+              render: () => (
+                <RegisterTab
+                  id={id!}
+                  matches={data.matches}
+                  club={!national}
+                  homeCountry={t.country?.code ?? null}
+                />
+              ),
             },
             {
               id: 'squad',
@@ -301,6 +325,18 @@ export function TeamDetail() {
               id: 'coaches',
               label: 'المدربون',
               render: () => <CoachTimeline fixedTeam={id!} />,
+            },
+            {
+              id: 'history',
+              label: 'التاريخ',
+              render: () => (
+                <HistoryTab id={id!} team={t} matches={data.matches} />
+              ),
+            },
+            {
+              id: 'records',
+              label: 'الأرقام القياسية',
+              render: () => <ClubRecordsTab id={id!} matches={data.matches} />,
             },
             ...(national
               ? [
@@ -780,81 +816,6 @@ function OpponentsTab({ id, matches }: { id: string; matches: TeamMatch[] }) {
                 },
               ]),
         ]}
-      />
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
-function PlayersTab({ players }: { players: PlayerAgg[] }) {
-  const [sort, setSort] = useState<'caps' | 'goals' | 'minutes'>('caps')
-  const [q, setQ] = useState('')
-  const nq = normalizeAr(q)
-  const rows = [...players]
-    .filter((p) => !nq || normalizeAr(p.p.name_ar).includes(nq))
-    .sort((a, b) =>
-      sort === 'goals'
-        ? b.goals - a.goals || b.matches.size - a.matches.size
-        : sort === 'minutes'
-          ? b.minutes - a.minutes
-          : b.matches.size - a.matches.size || b.goals - a.goals,
-    )
-  if (players.length === 0) return <EmptyState title="لا لاعبون موثّقون بعد" />
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
-        <Input
-          placeholder="بحث عن لاعب…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <Select
-          value={sort}
-          onChange={(e) => setSort(e.target.value as typeof sort)}
-          aria-label="الترتيب"
-        >
-          <option value="caps">الأكثر مشاركة</option>
-          <option value="goals">الأكثر أهدافًا</option>
-          <option value="minutes">الأكثر دقائق</option>
-        </Select>
-      </div>
-      <BreakdownTable
-        head={[
-          '#',
-          'اللاعب',
-          'مباريات',
-          'أساسي',
-          'دقائق',
-          'أهداف',
-          'أول مباراة',
-          'آخر مباراة',
-        ]}
-        rows={rows.map((a, i) => ({
-          key: a.p.id,
-          cells: [
-            i + 1,
-            <Link
-              key="p"
-              to={`/players/${a.p.id}`}
-              className="flex items-center gap-2 text-ink hover:text-brand-700"
-            >
-              <Crest value={a.p.photo_url} name={a.p.name_ar} size={24} />
-              {a.p.name_ar}
-            </Link>,
-            a.matches.size,
-            a.starts,
-            a.minutes,
-            <b key="g" className="text-brand-600">
-              {a.goals}
-            </b>,
-            <span key="f" className="ltr-nums text-xs text-ink-soft">
-              {a.first.match_date}
-            </span>,
-            <span key="l" className="ltr-nums text-xs text-ink-soft">
-              {a.last.match_date}
-            </span>,
-          ],
-        }))}
       />
     </div>
   )

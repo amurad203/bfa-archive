@@ -17,6 +17,7 @@ import {
 } from '@/components/ui'
 import { ImageUpload } from '@/components/ImageUpload'
 import { AuditTimeline } from '@/components/AuditTimeline'
+import { TeamNames } from './PersonExtras'
 
 const schema = z
   .object({
@@ -61,6 +62,7 @@ export function TeamForm() {
   const queryClient = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [logo, setLogo] = useState<string | null>(null)
+  const [colors, setColors] = useState({ primary: '', secondary: '' })
 
   const { data: refs, isLoading: refsLoading } = useQuery({
     queryKey: ['team-form-refs'],
@@ -118,6 +120,10 @@ export function TeamForm() {
         notes: existing.notes ?? '',
       })
       setLogo(existing.logo_url ?? null)
+      setColors({
+        primary: existing.colors?.primary ?? '',
+        secondary: existing.colors?.secondary ?? '',
+      })
     }
   }, [existing, reset])
 
@@ -137,6 +143,13 @@ export function TeamForm() {
         founded_year: parsed.founded_year ?? null,
         home_stadium_id: parsed.home_stadium_id || null,
         logo_url: logo,
+        colors:
+          colors.primary || colors.secondary
+            ? {
+                primary: colors.primary || null,
+                secondary: colors.secondary || null,
+              }
+            : null,
         notes: parsed.notes || null,
       }
       if (isEdit) {
@@ -258,7 +271,42 @@ export function TeamForm() {
             />
           </Field>
 
-          <Field label="ملاحظات">
+          <Field
+            label="ألوان الفريق"
+            hint="اختياري — اتركها فارغة إن لم تكن موثقة"
+          >
+            <div className="flex flex-wrap items-center gap-4">
+              {(['primary', 'secondary'] as const).map((k) => (
+                <label key={k} className="flex items-center gap-2 text-sm">
+                  {k === 'primary' ? 'الأساسي' : 'الثانوي'}
+                  <input
+                    type="color"
+                    value={colors[k] || '#ffffff'}
+                    onChange={(e) =>
+                      setColors({ ...colors, [k]: e.target.value })
+                    }
+                    className="h-9 w-12 cursor-pointer rounded border border-line"
+                  />
+                  {colors[k] ? (
+                    <button
+                      type="button"
+                      onClick={() => setColors({ ...colors, [k]: '' })}
+                      className="text-xs text-ink-soft hover:text-red-600"
+                    >
+                      مسح
+                    </button>
+                  ) : (
+                    <span className="text-xs text-ink-soft">غير محدد</span>
+                  )}
+                </label>
+              ))}
+            </div>
+          </Field>
+
+          <Field
+            label="ملاحظات"
+            hint="تاريخ النادي، الاندماجات، الشعارات والأطقم السابقة…"
+          >
             <Textarea {...register('notes')} />
           </Field>
 
@@ -293,6 +341,8 @@ export function TeamForm() {
           </div>
         </form>
       </Card>
+
+      {isEdit && id && <TeamNames teamId={id} />}
 
       {isEdit && id && (
         <Card className="mt-4">

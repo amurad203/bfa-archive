@@ -484,3 +484,120 @@ export function CoachStints({ coachId }: { coachId: string }) {
     </Card>
   )
 }
+
+/** Former names of a club or national team, with their dates (brief §4). */
+export function TeamNames({ teamId }: { teamId: string }) {
+  const qc = useQueryClient()
+  const key = ['admin-team-names', teamId]
+  const list = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('team_name_history')
+        .select('id, name_ar, name_en, from_date, to_date, notes')
+        .eq('team_id', teamId)
+        .order('from_date', { nullsFirst: true })
+      if (error) throw error
+      return (data ?? []) as any[]
+    },
+  })
+  const empty = { name: '', from: '', to: '', notes: '' }
+  const [f, setF] = useState(empty)
+  const done = () => {
+    qc.invalidateQueries({ queryKey: key })
+    qc.invalidateQueries({ queryKey: ['club-records', teamId] })
+  }
+  const add = useMutation({
+    mutationFn: async () => {
+      if (!f.name.trim()) throw new Error('اكتب الاسم')
+      const { error } = await supabase.from('team_name_history').insert({
+        team_id: teamId,
+        name_ar: f.name.trim(),
+        from_date: f.from || null,
+        to_date: f.to || null,
+        notes: f.notes.trim() || null,
+      })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      setF(empty)
+      done()
+    },
+  })
+  const del = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('team_name_history')
+        .delete()
+        .eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: done,
+  })
+  return (
+    <Card className="mt-4 flex flex-col gap-3">
+      <h2 className="font-bold text-zinc-700">الأسماء السابقة</h2>
+      <ul className="flex flex-col gap-1.5">
+        {(list.data ?? []).map((n) => (
+          <Row key={n.id} onDelete={() => del.mutate(n.id)}>
+            <b>{n.name_ar}</b>
+            <span className="ltr-nums text-xs text-ink-soft">
+              {n.from_date ?? '؟'} – {n.to_date ?? '…'}
+            </span>
+            {n.notes && (
+              <span className="text-xs text-ink-soft">{n.notes}</span>
+            )}
+          </Row>
+        ))}
+        {list.data?.length === 0 && (
+          <li className="text-xs text-ink-soft">لا أسماء سابقة مسجلة.</li>
+        )}
+      </ul>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1.5fr_1fr_1fr_1.5fr_auto] sm:items-end">
+        <div className="col-span-2 sm:col-span-1">
+          <Field label="الاسم">
+            <Input
+              value={f.name}
+              onChange={(e) => setF({ ...f, name: e.target.value })}
+            />
+          </Field>
+        </div>
+        <Field label="من">
+          <Input
+            type="date"
+            dir="ltr"
+            value={f.from}
+            onChange={(e) => setF({ ...f, from: e.target.value })}
+          />
+        </Field>
+        <Field label="إلى">
+          <Input
+            type="date"
+            dir="ltr"
+            value={f.to}
+            onChange={(e) => setF({ ...f, to: e.target.value })}
+          />
+        </Field>
+        <Field label="ملاحظة">
+          <Input
+            value={f.notes}
+            placeholder="مثل: قبل الاندماج"
+            onChange={(e) => setF({ ...f, notes: e.target.value })}
+          />
+        </Field>
+        <Button
+          type="button"
+          onClick={() => add.mutate()}
+          disabled={add.isPending}
+        >
+          إضافة
+        </Button>
+      </div>
+      {(add.error || del.error) && (
+        <p className="text-sm text-red-600">
+          {String(((add.error ?? del.error) as any)?.message ?? '')}
+        </p>
+      )}
+    </Card>
+  )
+}
