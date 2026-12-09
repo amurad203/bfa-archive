@@ -10,6 +10,11 @@ import { SearchPage } from '@/pages/public/SearchPage'
 import { PlayerCompare } from '@/pages/public/PlayerCompare'
 import { CoachCompare } from '@/pages/public/CoachCompare'
 import { HeadToHead } from '@/pages/public/HeadToHead'
+import {
+  AllTimeTablePage,
+  EncyclopediaHub,
+  RecordsEncyclopedia,
+} from '@/pages/public/encyclopedia'
 import { StatisticsCenter } from '@/pages/public/Statistics'
 import { RecordsPage } from '@/pages/public/records'
 import {
@@ -89,6 +94,15 @@ export default function App() {
             <Route path="sources" element={<SourcesPage />} />
             <Route path="external" element={<ExternalPage />} />
             <Route path="head-to-head" element={<HeadToHead />} />
+            <Route path="encyclopedia" element={<EncyclopediaHub />} />
+            <Route
+              path="encyclopedia/records"
+              element={<RecordsEncyclopedia />}
+            />
+            <Route
+              path="encyclopedia/all-time-table"
+              element={<AllTimeTablePage />}
+            />
             <Route path="statistics" element={<StatisticsCenter />} />
             <Route path="records" element={<RecordsPage />} />
             <Route path="coaches" element={<CoachesPage />} />

@@ -361,6 +361,7 @@ const NUMS = [
   ['goals_for', 'له'],
   ['goals_against', 'عليه'],
   ['points', 'النقاط'],
+  ['points_adjustment', 'خصم / تعديل'],
 ] as const
 
 function StandingsForm({ csId }: { csId: string }) {
@@ -373,7 +374,7 @@ function StandingsForm({ csId }: { csId: string }) {
       const { data, error } = await supabase
         .from('standings')
         .select(
-          'id, team_id, position, played, wins, draws, losses, goals_for, goals_against, points, movement, team:team_id(name_ar)',
+          'id, team_id, position, played, wins, draws, losses, goals_for, goals_against, points, points_adjustment, adjustment_reason, movement, team:team_id(name_ar)',
         )
         .eq('competition_season_id', csId)
         .order('position', { nullsFirst: false })
@@ -390,6 +391,8 @@ function StandingsForm({ csId }: { csId: string }) {
     goals_for: '',
     goals_against: '',
     points: '',
+    points_adjustment: '',
+    adjustment_reason: '',
     movement: '',
   }
   const [team, setTeam] = useState<string | null>(null)
@@ -404,6 +407,11 @@ function StandingsForm({ csId }: { csId: string }) {
         movement: f.movement || null,
       }
       for (const [k] of NUMS) row[k] = f[k] === '' ? null : Number(f[k])
+      // Deductions default to 0 (the column is required).
+      row.points_adjustment = f.points_adjustment
+        ? Number(f.points_adjustment)
+        : 0
+      row.adjustment_reason = f.adjustment_reason?.trim() || null
       const { error } = await supabase
         .from('standings')
         .upsert(row, { onConflict: 'competition_season_id,team_id' })
@@ -504,7 +512,7 @@ function StandingsForm({ csId }: { csId: string }) {
             إضافة / تحديث
           </Button>
         </div>
-        <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-9">
           {NUMS.map(([k, l]) => (
             <Field key={k} label={l}>
               <Input
@@ -517,6 +525,16 @@ function StandingsForm({ csId }: { csId: string }) {
             </Field>
           ))}
         </div>
+        {f.points_adjustment && f.points_adjustment !== '0' && (
+          <Field label="سبب الخصم / القرار الإداري">
+            <Input
+              value={f.adjustment_reason}
+              onChange={(e) =>
+                setF({ ...f, adjustment_reason: e.target.value })
+              }
+            />
+          </Field>
+        )}
       </div>
       <p className="text-[11px] text-ink-soft">
         إضافة فريق موجود في الجدول تحدّث صفه.

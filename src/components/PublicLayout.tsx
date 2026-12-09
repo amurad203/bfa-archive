@@ -44,6 +44,7 @@ const nav = [
   { to: '/head-to-head', label: 'المواجهات' },
   { to: '/statistics', label: 'الإحصائيات' },
   { to: '/records', label: 'الأرقام القياسية' },
+  { to: '/encyclopedia', label: 'الموسوعة' },
 ]
 
 export function PublicLayout() {
