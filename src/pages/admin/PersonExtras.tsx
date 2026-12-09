@@ -357,7 +357,7 @@ export function CoachStints({ coachId }: { coachId: string }) {
       const { data, error } = await supabase
         .from('coaching_stints')
         .select(
-          'id, team_id, start_date, end_date, role, team:team_id(name_ar)',
+          'id, team_id, start_date, end_date, role, notes, team:team_id(name_ar)',
         )
         .eq('coach_id', coachId)
         .order('start_date', { nullsFirst: false })
@@ -370,6 +370,7 @@ export function CoachStints({ coachId }: { coachId: string }) {
     start: '',
     end: '',
     role: 'head',
+    notes: '',
   }
   const [f, setF] = useState(empty)
   const done = () => {
@@ -385,6 +386,7 @@ export function CoachStints({ coachId }: { coachId: string }) {
         start_date: f.start || null,
         end_date: f.end || null,
         role: f.role,
+        notes: f.notes.trim() || null,
       })
       if (error) throw error
     },
@@ -420,13 +422,16 @@ export function CoachStints({ coachId }: { coachId: string }) {
             <span className="ltr-nums text-xs text-ink-soft">
               {s.start_date ?? '؟'} – {s.end_date ?? '…'}
             </span>
+            {s.notes && (
+              <span className="text-xs text-ink-soft">{s.notes}</span>
+            )}
           </Row>
         ))}
         {list.data?.length === 0 && (
           <li className="text-xs text-ink-soft">لا فترات مسجلة.</li>
         )}
       </ul>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1.5fr_1fr_1fr_1fr_auto] sm:items-end">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1.5fr_1fr_1fr_1fr_1.5fr_auto] sm:items-end">
         <div className="col-span-2 sm:col-span-1">
           <Field label="الفريق">
             <Combobox
@@ -466,6 +471,12 @@ export function CoachStints({ coachId }: { coachId: string }) {
             dir="ltr"
             value={f.end}
             onChange={(e) => setF({ ...f, end: e.target.value })}
+          />
+        </Field>
+        <Field label="سبب التكليف / ملاحظة">
+          <Input
+            value={f.notes}
+            onChange={(e) => setF({ ...f, notes: e.target.value })}
           />
         </Field>
         <Button

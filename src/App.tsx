@@ -15,6 +15,14 @@ import {
   EncyclopediaHub,
   RecordsEncyclopedia,
 } from '@/pages/public/encyclopedia'
+import {
+  EventsEncyclopedia,
+  FinalsEncyclopedia,
+  InterimCoachesEncyclopedia,
+  ProsEncyclopedia,
+  ShirtsEncyclopedia,
+  TransfersEncyclopedia,
+} from '@/pages/public/encyclopedia2'
 import { StatisticsCenter } from '@/pages/public/Statistics'
 import { RecordsPage } from '@/pages/public/records'
 import {
@@ -102,6 +110,30 @@ export default function App() {
             <Route
               path="encyclopedia/all-time-table"
               element={<AllTimeTablePage />}
+            />
+            <Route
+              path="encyclopedia/finals"
+              element={<FinalsEncyclopedia />}
+            />
+            <Route
+              path="encyclopedia/events"
+              element={<EventsEncyclopedia />}
+            />
+            <Route
+              path="encyclopedia/transfers"
+              element={<TransfersEncyclopedia />}
+            />
+            <Route
+              path="encyclopedia/professionals"
+              element={<ProsEncyclopedia />}
+            />
+            <Route
+              path="encyclopedia/shirts"
+              element={<ShirtsEncyclopedia />}
+            />
+            <Route
+              path="encyclopedia/interim-coaches"
+              element={<InterimCoachesEncyclopedia />}
             />
             <Route path="statistics" element={<StatisticsCenter />} />
             <Route path="records" element={<RecordsPage />} />
