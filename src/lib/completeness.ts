@@ -8,7 +8,9 @@ import type { Archive } from './archive'
 export const TYPES = [
   { id: 'result', label: 'النتائج' },
   { id: 'scorers', label: 'الهدافون' },
+  { id: 'goal_minutes', label: 'دقائق الأهداف' },
   { id: 'lineup', label: 'التشكيلات' },
+  { id: 'captains', label: 'قادة الفرق' },
   { id: 'coaches', label: 'المدربون' },
   { id: 'referee', label: 'الحكام' },
   { id: 'stadium', label: 'الملاعب' },
@@ -47,6 +49,11 @@ export function matchLevels(a: Archive, sourced: Set<string>) {
     ).length
     const lineupTeams = new Set((apps.get(m.id) ?? []).map((x) => x.team_id))
       .size
+    const captainTeams = new Set(
+      (apps.get(m.id) ?? []).filter((x) => x.is_captain).map((x) => x.team_id),
+    ).size
+    const gs = goals.get(m.id) ?? []
+    const timed = gs.filter((g) => g.minute != null).length
     const ko =
       ['penalties', 'extra_time'].includes(m.decided_by ?? '') ||
       (m.home_pens != null && m.away_pens != null)
@@ -61,7 +68,12 @@ export function matchLevels(a: Archive, sourced: Set<string>) {
             : named > 0
               ? 1
               : 0,
+      // Expected when goals were scored; complete when every goal of the
+      // score is recorded with its minute.
+      goal_minutes:
+        !played || total === 0 ? null : timed >= total ? 2 : timed > 0 ? 1 : 0,
       lineup: lineupTeams === 2 ? 2 : lineupTeams === 1 ? 1 : 0,
+      captains: captainTeams === 2 ? 2 : captainTeams === 1 ? 1 : 0,
       coaches:
         m.home_coach_id && m.away_coach_id
           ? 2
@@ -124,7 +136,7 @@ export function summarise(
 export function groupSummaries(
   a: Archive,
   levels: Map<string, Record<TypeId, Level>>,
-  by: 'competition' | 'season' | 'club',
+  by: 'competition' | 'season' | 'club' | 'round',
 ) {
   const groups = new Map<string, { label: string; to?: string; ms: HMatch[] }>()
   const add = (k: string, label: string, to: string | undefined, m: HMatch) => {
@@ -143,6 +155,17 @@ export function groupSummaries(
     else if (by === 'season') {
       const s = m.cs?.season?.label ?? m.season?.label ?? 'دون موسم'
       add(s, s, undefined, m)
+    } else if (by === 'round') {
+      // A round: one competition edition and one stage (brief §1.7).
+      const comp = m.cs?.competition?.name_ar ?? 'ودية'
+      const season = m.cs?.season?.label ?? m.season?.label ?? ''
+      const stage = m.stage ?? 'دون مرحلة'
+      add(
+        `${m.cs?.id ?? 'x'}|${stage}`,
+        `${comp} ${season} — ${stage}`,
+        undefined,
+        m,
+      )
     } else
       for (const [t, x] of [
         [m.home_team_id, m.home],

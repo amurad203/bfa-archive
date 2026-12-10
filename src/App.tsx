@@ -65,7 +65,7 @@ import { Dashboard } from '@/pages/admin/Dashboard'
 import { TeamsList } from '@/pages/admin/TeamsList'
 import { TeamForm } from '@/pages/admin/TeamForm'
 import { MatchesList } from '@/pages/admin/MatchesList'
-import { MatchForm } from '@/pages/admin/MatchForm'
+import { MatchEditPage, MatchForm } from '@/pages/admin/MatchForm'
 import { ReviewQueue } from '@/pages/admin/ReviewQueue'
 import { ExportPage } from '@/pages/admin/ExportPage'
 import { RankingsAdmin } from '@/pages/admin/RankingsAdmin'
@@ -193,7 +193,7 @@ export default function App() {
               <Route path="matches" element={<MatchesList />} />
               <Route path="matches/new" element={<MatchForm />} />
               <Route path="matches/bulk" element={<BulkMatches />} />
-              <Route path="matches/:id/edit" element={<MatchForm />} />
+              <Route path="matches/:id/edit" element={<MatchEditPage />} />
               <Route path="players" element={<PlayersList />} />
               <Route path="players/new" element={<PlayerForm />} />
               <Route path="players/:id/edit" element={<PlayerForm />} />

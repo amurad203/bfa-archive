@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useArchive } from '@/lib/archive'
+import { useAuth } from '@/lib/auth'
 import { fetchAll } from '@/lib/stats'
 import {
   TYPES,
@@ -29,6 +30,7 @@ const tone = (p: number | null) =>
         : 'bg-red-50 text-red-700'
 
 export function CompletenessPage() {
+  const { isEditor } = useAuth()
   const archive = useArchive()
   const sources = useQuery({
     queryKey: ['match-sources-set'],
@@ -44,7 +46,8 @@ export function CompletenessPage() {
   })
   const [params, setParams] = useSearchParams()
   const by =
-    (params.get('by') as 'competition' | 'season' | 'club') || 'competition'
+    (params.get('by') as 'competition' | 'season' | 'club' | 'round') ||
+    'competition'
   const [missing, setMissing] = useState<TypeId | ''>('')
   const levels = useMemo(
     () =>
@@ -129,10 +132,10 @@ export function CompletenessPage() {
           ) : (
             <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
               {missingList.slice(0, 200).map((m) => (
-                <li key={m.id}>
+                <li key={m.id} className="flex items-center">
                   <Link
                     to={`/matches/${m.id}`}
-                    className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-ground"
+                    className="flex flex-1 items-center gap-3 px-3 py-2 text-sm hover:bg-ground"
                   >
                     <span className="ltr-nums text-xs text-ink-soft">
                       {m.match_date}
@@ -142,8 +145,17 @@ export function CompletenessPage() {
                     </span>
                     <span className="text-xs text-ink-soft">
                       {m.cs?.competition?.name_ar ?? 'ودية'}
+                      {m.stage ? ` · ${m.stage}` : ''}
                     </span>
                   </Link>
+                  {isEditor && (
+                    <Link
+                      to={`/admin/matches/${m.id}/edit`}
+                      className="shrink-0 px-3 text-xs font-medium text-brand-700 hover:underline"
+                    >
+                      استكمال ←
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
@@ -159,6 +171,7 @@ export function CompletenessPage() {
                 ['competition', 'البطولة'],
                 ['season', 'الموسم'],
                 ['club', 'الفريق'],
+                ['round', 'الجولة'],
               ] as const
             ).map(([k, l]) => (
               <button

@@ -44,6 +44,7 @@ import {
 import { AuditTimeline } from '@/components/AuditTimeline'
 import { StageFields } from '@/components/StageFields'
 import { PinBar } from '@/components/PinBar'
+import { MatchSiblings } from '@/components/MatchSiblings'
 import { usePins } from '@/lib/pins'
 import { resolveCompetitionSeason } from '@/lib/matchSave'
 import { ClaimsPanel, EventSources } from './SourcingPanels'
@@ -1436,6 +1437,11 @@ export function MatchForm() {
       <h1 className="mb-4 text-xl font-bold text-zinc-800">
         {isEdit ? 'تعديل مباراة' : 'إضافة مباراة'}
       </h1>
+      {isEdit && id && (
+        <div className="mb-4">
+          <MatchSiblings matchId={id} />
+        </div>
+      )}
 
       {justSaved && (
         <div className="mb-4 rounded-lg bg-green-50 p-3 text-sm font-medium text-green-800">
@@ -2882,4 +2888,13 @@ function resize(current: GoalSlot[], target: number, side: Side): GoalSlot[] {
     })
   }
   return next
+}
+
+/**
+ * The editor for one match. Keyed by the match id so moving to another
+ * match (e.g. the next one in the round) starts from a clean form.
+ */
+export function MatchEditPage() {
+  const { id } = useParams()
+  return <MatchForm key={id} />
 }
