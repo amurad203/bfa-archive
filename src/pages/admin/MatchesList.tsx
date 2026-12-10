@@ -53,9 +53,14 @@ export function MatchesList() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold text-zinc-800">المباريات</h1>
-        <Link to="/admin/matches/new">
-          <Button>+ إضافة مباراة</Button>
-        </Link>
+        <span className="flex gap-2">
+          <Link to="/admin/matches/bulk">
+            <Button variant="secondary">إدخال جماعي</Button>
+          </Link>
+          <Link to="/admin/matches/new">
+            <Button>+ إضافة مباراة</Button>
+          </Link>
+        </span>
       </div>
 
       {isLoading ? (

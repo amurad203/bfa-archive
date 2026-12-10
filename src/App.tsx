@@ -74,6 +74,7 @@ import { MediaAdmin } from '@/pages/admin/MediaAdmin'
 import { QualityAdmin } from '@/pages/admin/QualityAdmin'
 import { ImportPage } from '@/pages/admin/ImportPage'
 import { BackupPage } from '@/pages/admin/BackupPage'
+import { BulkMatches } from '@/pages/admin/BulkMatches'
 import { ManualRecordsAdmin } from '@/pages/admin/ManualRecordsAdmin'
 import {
   PlayersList,
@@ -191,6 +192,7 @@ export default function App() {
               <Route path="teams/:id/edit" element={<TeamForm />} />
               <Route path="matches" element={<MatchesList />} />
               <Route path="matches/new" element={<MatchForm />} />
+              <Route path="matches/bulk" element={<BulkMatches />} />
               <Route path="matches/:id/edit" element={<MatchForm />} />
               <Route path="players" element={<PlayersList />} />
               <Route path="players/new" element={<PlayerForm />} />

@@ -35,18 +35,17 @@ import {
   type SubEvent,
 } from '@/lib/matchEvents'
 import {
-  GROUP_LETTERS,
-  KO_ROUNDS,
-  LEGS,
-  STAGE_TYPES,
   buildStage,
   defaultStageType,
   emptyStage,
   parseStage,
   type StageParts,
-  type StageType,
 } from '@/lib/stage'
 import { AuditTimeline } from '@/components/AuditTimeline'
+import { StageFields } from '@/components/StageFields'
+import { PinBar } from '@/components/PinBar'
+import { usePins } from '@/lib/pins'
+import { resolveCompetitionSeason } from '@/lib/matchSave'
 import { ClaimsPanel, EventSources } from './SourcingPanels'
 import { IncidentsPanel } from './IncidentsPanel'
 import {
@@ -271,6 +270,7 @@ export function MatchForm() {
   const [draftFound, setDraftFound] = useState<string | null>(null)
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null)
   const [justSaved, setJustSaved] = useState<string | null>(null)
+  const { pins, toggle: togglePin } = usePins()
 
   function resetForm() {
     setSection('local')
@@ -1057,7 +1057,9 @@ export function MatchForm() {
     navigate('/admin/matches')
   }
 
-  async function onSave(mode: 'draft' | 'publish' | 'again' = 'publish') {
+  async function onSave(
+    mode: 'draft' | 'publish' | 'again' | 'details' = 'publish',
+  ) {
     setSaveError(null)
     const err = validate()
     if (err) {
@@ -1271,9 +1273,52 @@ export function MatchForm() {
       queryClient.invalidateQueries({ queryKey: ['matches'] })
 
       if (mode === 'again') {
+        // Keep only the pinned shared details (brief §1.2); never teams,
+        // scores or events.
+        const keep = {
+          section,
+          nationalCategory,
+          competitionId,
+          seasonId,
+          stageParts,
+          matchDate,
+          stadiumId,
+          isNeutral,
+          referee: officials.referee,
+          status,
+          sourceLinks,
+        }
         resetForm()
+        if (pins.has('type')) {
+          setSection(keep.section)
+          setNationalCategory(keep.nationalCategory)
+        }
+        if (pins.has('competition')) setCompetitionId(keep.competitionId)
+        if (pins.has('season')) setSeasonId(keep.seasonId)
+        if (pins.has('stage')) setStageParts(keep.stageParts)
+        if (pins.has('date')) setMatchDate(keep.matchDate)
+        if (pins.has('stadium')) {
+          setStadiumId(keep.stadiumId)
+          setIsNeutral(keep.isNeutral)
+        }
+        if (pins.has('referee'))
+          setOfficials({ ...emptyOfficials(), referee: keep.referee })
+        if (pins.has('status')) setStatus(keep.status)
+        if (pins.has('source'))
+          setSourceLinks(
+            keep.sourceLinks
+              .filter((l) => l.sourceId)
+              .map((l) => ({ ...l, key: `pin-${l.key}` })),
+          )
         setJustSaved('تم حفظ المباراة ✓')
         window.scrollTo({ top: 0 })
+      } else if (mode === 'details' && savedId) {
+        // Save, then complete events, sources and incidents on the full
+        // editor of this match (brief §1.3).
+        if (isEdit && savedId === id) {
+          setJustSaved('تم الحفظ ✓ — أكمل التفاصيل أدناه')
+          window.scrollTo({ top: 0 })
+        } else navigate(`/admin/matches/${savedId}/edit`)
       } else if (mode === 'publish' && savedId) {
         navigate(`/matches/${savedId}`)
       } else {
@@ -2086,6 +2131,11 @@ export function MatchForm() {
             <p className="mb-3 text-sm text-red-600">{saveError}</p>
           )}
 
+          {!isEdit && (
+            <div className="mb-3">
+              <PinBar pins={pins} onToggle={togglePin} />
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => onSave('publish')} disabled={saving}>
               {saving ? 'جارٍ الحفظ…' : 'حفظ ونشر'}
@@ -2103,6 +2153,13 @@ export function MatchForm() {
               disabled={saving}
             >
               حفظ وإضافة أخرى
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => onSave('details')}
+              disabled={saving}
+            >
+              حفظ واستكمال التفاصيل
             </Button>
             <Button variant="ghost" onClick={() => navigate('/admin/matches')}>
               إلغاء
@@ -2825,122 +2882,4 @@ function resize(current: GoalSlot[], target: number, side: Side): GoalSlot[] {
     })
   }
   return next
-}
-async function resolveCompetitionSeason(
-  competitionId: string,
-  seasonId: string,
-): Promise<string> {
-  const { data: existing } = await supabase
-    .from('competition_seasons')
-    .select('id')
-    .eq('competition_id', competitionId)
-    .eq('season_id', seasonId)
-    .maybeSingle()
-  if (existing) return existing.id
-  const { data, error } = await supabase
-    .from('competition_seasons')
-    .insert({ competition_id: competitionId, season_id: seasonId })
-    .select('id')
-    .single()
-  if (error) throw error
-  return data.id
-}
-
-// ---- round type + detail ("المرحلة") ----
-function StageFields({
-  value,
-  onChange,
-}: {
-  value: StageParts
-  onChange: (v: StageParts) => void
-}) {
-  const set = (u: Partial<StageParts>) => onChange({ ...value, ...u })
-  const saved = buildStage(value)
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <Field label="نوع الدور">
-        <Select
-          value={value.type}
-          onChange={(e) => onChange(emptyStage(e.target.value as StageType))}
-        >
-          <option value="">—</option>
-          {STAGE_TYPES.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field
-        label={
-          value.type === 'league'
-            ? 'الجولة'
-            : value.type === 'groups'
-              ? 'المجموعة'
-              : value.type === 'knockout'
-                ? 'الدور'
-                : 'المرحلة'
-        }
-        hint={saved ? `تُحفظ: ${saved}` : undefined}
-      >
-        {value.type === 'league' ? (
-          <Input
-            type="number"
-            min={1}
-            dir="ltr"
-            placeholder="مثال: 2"
-            value={value.round}
-            onChange={(e) => set({ round: e.target.value })}
-          />
-        ) : value.type === 'groups' ? (
-          <Select
-            value={value.group}
-            onChange={(e) => set({ group: e.target.value })}
-          >
-            <option value="">اختر المجموعة…</option>
-            {GROUP_LETTERS.map((g) => (
-              <option key={g} value={g}>
-                مجموعة ({g})
-              </option>
-            ))}
-          </Select>
-        ) : value.type === 'knockout' ? (
-          <div className="grid grid-cols-[1fr_auto] gap-2">
-            <Select
-              value={value.ko}
-              onChange={(e) => set({ ko: e.target.value })}
-            >
-              <option value="">اختر الدور…</option>
-              {KO_ROUNDS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </Select>
-            <Select
-              value={value.leg}
-              onChange={(e) => set({ leg: e.target.value })}
-              aria-label="الذهاب أو الإياب"
-              className="!w-32"
-            >
-              <option value="">مباراة واحدة</option>
-              {LEGS.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </Select>
-          </div>
-        ) : value.type === 'other' ? (
-          <Input
-            placeholder="مثال: الملحق، المباراة الفاصلة…"
-            value={value.other}
-            onChange={(e) => set({ other: e.target.value })}
-          />
-        ) : (
-          <Input disabled placeholder="اختر نوع الدور أولًا" />
-        )}
-      </Field>
-    </div>
-  )
 }
