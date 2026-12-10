@@ -50,8 +50,8 @@ export const CARD_LABEL: Record<CardType, string> = {
 }
 
 /** Cards and documented totals for a set of matches (tables may not exist yet). */
-export async function loadCards(matchIds: string[]) {
-  if (matchIds.length === 0)
+export async function loadCards(matchIds: string[] | 'all') {
+  if (matchIds !== 'all' && matchIds.length === 0)
     return { cards: [] as CardRecord[], totals: [] as CardTotal[] }
   const [cards, totals] = await Promise.all([
     fetchIn<CardRecord>('match_cards', CARD_SELECT, 'match_id', matchIds).catch(

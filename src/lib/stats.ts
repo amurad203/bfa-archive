@@ -199,33 +199,52 @@ export async function fetchAll<T>(
   build: () => any,
   pageSize = 1000,
 ): Promise<T[]> {
-  const out: T[] = []
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await build().range(from, from + pageSize - 1)
+  const page = async (n: number) => {
+    const { data, error } = await build().range(
+      n * pageSize,
+      (n + 1) * pageSize - 1,
+    )
     if (error) throw error
-    out.push(...((data ?? []) as T[]))
-    if (!data || data.length < pageSize) break
+    return (data ?? []) as T[]
   }
-  return out
+  // First page alone (most queries fit in it); after that, pages in parallel
+  // groups of four until one comes back short.
+  const out = await page(0)
+  if (out.length < pageSize) return out
+  for (let n = 1; ; n += 4) {
+    const pages = await Promise.all([n, n + 1, n + 2, n + 3].map(page))
+    for (const p of pages) out.push(...p)
+    if (pages.some((p) => p.length < pageSize)) return out
+  }
 }
 
-/** `.in()` with long id lists, chunked to keep URLs short. */
+/**
+ * `.in()` with long id lists, chunked to keep URLs short (chunks fetched in
+ * parallel). Pass 'all' to read the whole table instead — cheaper than
+ * sending thousands of ids when the caller wants everything anyway.
+ */
 export async function fetchIn<T>(
   table: string,
   select: string,
   column: string,
-  ids: string[],
+  ids: string[] | 'all',
   extra?: (q: any) => any,
 ): Promise<T[]> {
+  const query = (chunk?: string[]) => () => {
+    let q = supabase.from(table).select(select)
+    if (chunk) q = q.in(column, chunk)
+    if (extra) q = extra(q)
+    return q
+  }
+  if (ids === 'all') return fetchAll<T>(query())
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150))
   const out: T[] = []
-  for (let i = 0; i < ids.length; i += 150) {
-    const chunk = ids.slice(i, i + 150)
-    const rows = await fetchAll<T>(() => {
-      let q = supabase.from(table).select(select).in(column, chunk)
-      if (extra) q = extra(q)
-      return q
-    })
-    out.push(...rows)
+  for (let i = 0; i < chunks.length; i += 4) {
+    const rows = await Promise.all(
+      chunks.slice(i, i + 4).map((c) => fetchAll<T>(query(c))),
+    )
+    for (const r of rows) out.push(...r)
   }
   return out
 }

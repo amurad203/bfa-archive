@@ -154,23 +154,28 @@ export async function loadH2H(a: string, b: string): Promise<H2HData> {
 
 /** Load lineups, goals, cards, officials… for these matches (any set). */
 export async function loadEvents(list: HMatch[]): Promise<EventData> {
-  const matches = [...list].sort(byDateAsc)
-  const ids = matches.map((m) => m.id)
-  const empty: EventData = {
-    matches,
-    apps: [],
-    goals: [],
-    subs: [],
-    missed: [],
-    kicks: [],
-    officials: [],
-    cards: [],
-    cardTotals: [],
-    status: new Map(),
-    players: new Map(),
-  }
-  if (ids.length === 0) return empty
+  return assembleEvents(
+    list,
+    list.length ? await fetchEventRows(list.map((m) => m.id)) : null,
+  )
+}
+
+/**
+ * Every event row in the archive, read table by table without sending match
+ * ids, so it can run alongside the matches query. Rows of soft-deleted
+ * matches are dropped in assembleEvents.
+ */
+export function loadAllEventRows() {
+  return fetchEventRows('all')
+}
+
+type EventRows = Awaited<ReturnType<typeof fetchEventRows>>
+
+async function fetchEventRows(ids: string[] | 'all') {
   const live = (q: any) => q.is('deleted_at', null)
+  // With 'all', every player is needed anyway — start that read now.
+  const allPlayers =
+    ids === 'all' ? fetchIn<HPlayer>('players', PLAYER_COLS, 'id', 'all') : null
   const [apps, goals, subs, missed, kicks, officials, cardData, statusRows] =
     await Promise.all([
       fetchIn<HApp>(
@@ -225,6 +230,34 @@ export async function loadEvents(list: HMatch[]): Promise<EventData> {
         ids,
       ).catch(() => []),
     ])
+  const players = await (allPlayers ??
+    fetchIn<HPlayer>(
+      'players',
+      PLAYER_COLS,
+      'id',
+      playerIds(apps, goals, subs, missed, kicks, cardData.cards),
+    ))
+  return {
+    apps,
+    goals,
+    subs,
+    missed,
+    kicks,
+    officials,
+    cardData,
+    statusRows,
+    players,
+  }
+}
+
+function playerIds(
+  apps: HApp[],
+  goals: HGoal[],
+  subs: HSub[],
+  missed: HMissed[],
+  kicks: HKick[],
+  cards: { player_id: string | null }[],
+) {
   const pids = new Set<string>()
   for (const x of apps) pids.add(x.player_id)
   for (const g of goals) {
@@ -237,10 +270,45 @@ export async function loadEvents(list: HMatch[]): Promise<EventData> {
   }
   for (const p of missed) if (p.player_id) pids.add(p.player_id)
   for (const k of kicks) if (k.player_id) pids.add(k.player_id)
-  for (const c of cardData.cards) if (c.player_id) pids.add(c.player_id)
-  const players = await fetchIn<HPlayer>('players', PLAYER_COLS, 'id', [
-    ...pids,
-  ])
+  for (const c of cards) if (c.player_id) pids.add(c.player_id)
+  return [...pids]
+}
+
+/** Put fetched rows together for a set of matches. */
+export function assembleEvents(
+  list: HMatch[],
+  rows: EventRows | null,
+): EventData {
+  const matches = [...list].sort(byDateAsc)
+  const empty: EventData = {
+    matches,
+    apps: [],
+    goals: [],
+    subs: [],
+    missed: [],
+    kicks: [],
+    officials: [],
+    cards: [],
+    cardTotals: [],
+    status: new Map(),
+    players: new Map(),
+  }
+  if (!rows) return empty
+  const ids = new Set(matches.map((m) => m.id))
+  const keep = <T extends { match_id: string }>(xs: T[]) =>
+    xs.filter((x) => ids.has(x.match_id))
+  const apps = keep(rows.apps)
+  const goals = keep(rows.goals)
+  const subs = keep(rows.subs)
+  const missed = keep(rows.missed)
+  const kicks = keep(rows.kicks)
+  const officials = keep(rows.officials)
+  const cardData = {
+    cards: keep(rows.cardData.cards),
+    totals: keep(rows.cardData.totals),
+  }
+  const statusRows = keep(rows.statusRows)
+  const players = rows.players
   return {
     ...empty,
     apps,
