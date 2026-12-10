@@ -1,6 +1,7 @@
 // Head-to-head centre (admin brief §1): two teams, unified filters (§1.13)
 // kept in the URL, and one tab per record. Every tab reads the same filtered
 // view, so all statistics follow the filters together.
+import { ShareButton } from '@/components/ShareCard'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -358,6 +359,24 @@ function Hero({ v }: { v: View }) {
           <span className="mt-2 rounded-full bg-ground px-2.5 py-1 text-[11px] text-ink">
             المباريات: <span className="ltr-nums font-bold">{r.n}</span>
           </span>
+          <ShareButton
+            className="border border-line text-ink-soft hover:text-brand-700"
+            content={() => ({
+              kicker: 'المواجهات المباشرة',
+              title: `${v.name(v.a)} × ${v.name(v.b)}`,
+              rows: [
+                { label: 'المباريات الموثقة', value: String(r.n) },
+                { label: `فوز ${v.name(v.a)}`, value: String(r.aw) },
+                { label: 'تعادل', value: String(r.d) },
+                { label: `فوز ${v.name(v.b)}`, value: String(r.bw) },
+                { label: `أهداف ${v.name(v.a)}`, value: String(r.ag) },
+                { label: `أهداف ${v.name(v.b)}`, value: String(r.bg) },
+              ],
+              path: `/head-to-head?a=${v.a}&b=${v.b}`,
+              shareText: `${v.name(v.a)} × ${v.name(v.b)}: ${r.n} مباراة — ${r.aw} فوز لـ${v.name(v.a)}، ${r.d} تعادل، ${r.bw} فوز لـ${v.name(v.b)}`,
+              filename: 'bfa-head-to-head.png',
+            })}
+          />
         </div>
         {side(v.b, r.bw, r.bg, 'text-slate-700')}
       </div>

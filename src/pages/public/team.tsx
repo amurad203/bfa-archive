@@ -1,6 +1,7 @@
 // Team hub (clubs and national teams): overview with record per competition,
 // latest/upcoming, current coach and participation; plus matches, tournaments,
 // every opponent, all players, latest squad and coaches.
+import { ShareButton } from '@/components/ShareCard'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -248,6 +249,27 @@ export function TeamDetail() {
               <Link to={`/records?team=${id}`} className="hover:underline">
                 الأرقام القياسية ←
               </Link>
+              <ShareButton
+                className="bg-white/15 text-white hover:bg-white/25"
+                content={() => ({
+                  kicker: t.team_type === 'national' ? 'منتخب' : 'نادٍ',
+                  title: t.name_ar,
+                  rows: [
+                    {
+                      label: 'المباريات الموثقة',
+                      value: String(record.played),
+                    },
+                    { label: 'فوز', value: String(record.w) },
+                    { label: 'تعادل', value: String(record.d) },
+                    { label: 'خسارة', value: String(record.l) },
+                    { label: 'أهداف له', value: String(record.gf) },
+                    { label: 'أهداف عليه', value: String(record.ga) },
+                  ],
+                  path: `/clubs/${id}`,
+                  shareText: `${t.name_ar}: ${record.played} مباراة موثقة — ${record.w} فوز، ${record.d} تعادل، ${record.l} خسارة`,
+                  filename: 'bfa-team.png',
+                })}
+              />
             </div>
           </div>
           <div className="grid grid-cols-4 gap-2 text-center sm:min-w-[300px]">

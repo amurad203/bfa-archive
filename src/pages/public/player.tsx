@@ -1,5 +1,6 @@
 // Player profile: hero, ~15 clickable stat tiles that drill into the matches
 // behind each number, and breakdowns by team / competition / season.
+import { ShareButton } from '@/components/ShareCard'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -192,6 +193,26 @@ export function PlayerDetail() {
             {p.known_as && (
               <p className="mt-0.5 text-sm text-white/80">«{p.known_as}»</p>
             )}
+            <ShareButton
+              className="mt-2 bg-white/15 text-white hover:bg-white/25"
+              content={() => ({
+                kicker: 'لاعب',
+                title: p.name_ar,
+                rows: [
+                  { label: 'المباريات الموثقة', value: String(entries.length) },
+                  { label: 'الأهداف', value: String(goals) },
+                  ...(minutes != null
+                    ? [{ label: 'الدقائق المعروفة', value: String(minutes) }]
+                    : []),
+                  ...(p.country
+                    ? [{ label: 'الجنسية', value: p.country.name_ar }]
+                    : []),
+                ],
+                path: `/players/${p.id}`,
+                shareText: `${p.name_ar}: ${entries.length} مباراة موثقة، ${goals} هدف`,
+                filename: 'bfa-player.png',
+              })}
+            />
             {(p.alt_names ?? []).length > 0 && (
               <p className="mt-0.5 text-xs text-white/70">
                 يُكتب أيضًا: {p.alt_names.join('، ')}

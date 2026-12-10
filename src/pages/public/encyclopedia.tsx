@@ -21,6 +21,7 @@ import {
 } from '@/lib/allTimeTable'
 import { Combobox } from '@/components/Combobox'
 import { Crest } from '@/components/Crest'
+import { ShareButton } from '@/components/ShareCard'
 import { Score } from '@/components/Score'
 import { Card, EmptyState, Spinner } from '@/components/ui'
 import { pct, signed } from '@/lib/stats'
@@ -460,6 +461,24 @@ function RecordCard({
       ))}
       {open && (
         <div className="border-t border-line p-3">
+          {top && (
+            <div className="mb-2 flex justify-end">
+              <ShareButton
+                className="border border-line text-ink-soft hover:text-brand-700"
+                content={() => ({
+                  kicker: 'الأرقام القياسية',
+                  title: r.title,
+                  rows: r.items.slice(0, 5).map((x) => ({
+                    label: x.label,
+                    value: `${x.display ?? x.value}${r.unit ? ` ${r.unit}` : ''}`,
+                  })),
+                  path: '/encyclopedia/records',
+                  shareText: `${r.title}: ${top.label} (${top.display ?? top.value}${r.unit ? ` ${r.unit}` : ''})`,
+                  filename: `bfa-record-${r.id}.png`,
+                })}
+              />
+            </div>
+          )}
           {r.note && <p className="mb-2 text-[11px] text-ink-soft">{r.note}</p>}
           <ol className="flex flex-col divide-y divide-line">
             {r.items.slice(0, 25).map((x, i) => (
