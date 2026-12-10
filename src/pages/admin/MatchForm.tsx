@@ -86,6 +86,14 @@ interface LineupPlayer {
   isCaptain: boolean
   /** Named in the squad but did not take part. */
   squadOnly?: boolean
+  /** Minutes as saved, kept when this save cannot calculate them. */
+  stored?: {
+    playerId: string
+    isStarter: boolean
+    minuteIn: number | null
+    minuteOut: number | null
+    minutes: number | null
+  }
 }
 
 interface ShootoutKick {
@@ -740,6 +748,18 @@ export function MatchForm() {
         isStarter: a.is_starter as boolean,
         isCaptain: Boolean(a.is_captain),
         squadOnly: a.participation === 'squad_only',
+        stored:
+          a.minutes_played != null ||
+          a.minute_in != null ||
+          a.minute_out != null
+            ? {
+                playerId: a.player_id as string,
+                isStarter: a.is_starter as boolean,
+                minuteIn: (a.minute_in as number | null) ?? null,
+                minuteOut: (a.minute_out as number | null) ?? null,
+                minutes: (a.minutes_played as number | null) ?? null,
+              }
+            : undefined,
       })
       setLineup({
         home: (apps ?? [])
@@ -1120,13 +1140,29 @@ export function MatchForm() {
         const subsComplete = st === 'complete' || st === 'none_confirmed'
         for (const r of lineup[side]) {
           if (!r.playerId) continue
-          const t = minutesFor(r, {
+          let t = minutesFor(r, {
             subsIn,
             subsOut,
             sentOff,
             subsComplete,
             matchEnd: end,
           })
+          // Never erase minutes already saved: when they cannot be worked out
+          // now (e.g. substitutions not marked complete), keep the stored
+          // values as long as it is still the same player in the same role.
+          const kept = r.stored
+          if (
+            t.minutes == null &&
+            kept &&
+            !r.squadOnly &&
+            kept.playerId === r.playerId &&
+            kept.isStarter === r.isStarter
+          )
+            t = {
+              minuteIn: t.minuteIn ?? kept.minuteIn,
+              minuteOut: t.minuteOut ?? kept.minuteOut,
+              minutes: kept.minutes,
+            }
           appearanceRows.push({
             id: r.id ?? null,
             team_id: teamOf(side),
