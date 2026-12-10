@@ -73,6 +73,7 @@ import { HeritageAdmin } from '@/pages/admin/HeritageAdmin'
 import { MediaAdmin } from '@/pages/admin/MediaAdmin'
 import { QualityAdmin } from '@/pages/admin/QualityAdmin'
 import { ImportPage } from '@/pages/admin/ImportPage'
+import { BackupPage } from '@/pages/admin/BackupPage'
 import {
   PlayersList,
   PlayerForm,
@@ -220,6 +221,7 @@ export default function App() {
               <Route path="media" element={<MediaAdmin />} />
               <Route path="quality" element={<QualityAdmin />} />
               <Route path="import" element={<ImportPage />} />
+              <Route path="backup" element={<BackupPage />} />
               <Route path="export" element={<ExportPage />} />
             </Route>
           </Route>

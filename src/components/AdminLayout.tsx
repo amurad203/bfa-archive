@@ -49,6 +49,7 @@ const navItems: Array<{ to: string; label: string; end?: boolean }> = [
   { to: '/admin/quality', label: 'جودة البيانات' },
   { to: '/admin/import', label: 'استيراد البيانات' },
   { to: '/admin/export', label: 'تصدير البيانات' },
+  { to: '/admin/backup', label: 'النسخ الاحتياطي' },
 ]
 
 export function AdminLayout() {
