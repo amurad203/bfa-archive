@@ -1,6 +1,7 @@
 // Encyclopedia pages: finals (§15), notable events (§19), shirt numbers (§17),
 // professional players (§16), transfers (§13) and interim coaches (§22).
-import { useMemo, useState, type ReactNode } from 'react'
+import { Suspense, lazy, type ReactNode, useMemo, useState } from 'react'
+import { TransferNetwork } from '@/components/TransferNetwork'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
@@ -24,6 +25,11 @@ import { Crest } from '@/components/Crest'
 import { Score } from '@/components/Score'
 import { Card, EmptyState, Input, Spinner } from '@/components/ui'
 import { BreakdownTable, Section } from '@/components/stats'
+
+// The world map (and its shapes) loads only on the professionals page.
+const NationsMap = lazy(() =>
+  import('@/components/NationsMap').then((m) => ({ default: m.NationsMap })),
+)
 
 const selectCls =
   'min-h-9 rounded-lg border border-line bg-white px-2 text-xs text-ink outline-none focus:border-brand-500'
@@ -514,6 +520,24 @@ export function ProsEncyclopedia() {
         />
       ) : (
         <>
+          <Section title="خريطة الجنسيات">
+            <Suspense
+              fallback={
+                <div className="aspect-[96/50] w-full animate-pulse rounded-xl bg-ground" />
+              }
+            >
+              <NationsMap
+                nations={p.nations.map((n) => ({
+                  code: n.code,
+                  name: n.name,
+                  flag: n.flag,
+                  count: n.players.length,
+                }))}
+                selected={nat}
+                onSelect={setNat}
+              />
+            </Suspense>
+          </Section>
           <Section title="الجنسيات" count={p.nations.length}>
             <div className="flex flex-col gap-1.5">
               {p.nations.map((n) => (
@@ -709,6 +733,11 @@ export function TransfersEncyclopedia() {
           </button>
         ))}
       </div>
+      {moves.length > 1 && (
+        <Section title="شبكة الانتقالات">
+          <TransferNetwork moves={moves} />
+        </Section>
+      )}
       <Section title="الانتقالات" count={moves.length}>
         {moves.length === 0 ? (
           <EmptyState title="لا انتقالات موثقة ضمن الاختيار" />
