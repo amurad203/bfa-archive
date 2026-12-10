@@ -46,6 +46,7 @@ const navItems: Array<{ to: string; label: string; end?: boolean }> = [
   { to: '/admin/heritage', label: 'الديربيات والعائلات' },
   { to: '/admin/media', label: 'الأرشيف المصور' },
   { to: '/admin/review', label: 'المراجعة' },
+  { to: '/admin/records', label: 'الأرقام اليدوية' },
   { to: '/admin/quality', label: 'جودة البيانات' },
   { to: '/admin/import', label: 'استيراد البيانات' },
   { to: '/admin/export', label: 'تصدير البيانات' },

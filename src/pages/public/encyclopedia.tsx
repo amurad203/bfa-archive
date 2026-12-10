@@ -3,6 +3,11 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTeams } from '@/lib/refData'
+import {
+  manualRecordLink,
+  useManualRecords,
+  type ManualRecord,
+} from '@/lib/manualRecords'
 import { useArchive } from '@/lib/archive'
 import {
   computeGlobalRecords,
@@ -179,6 +184,21 @@ export function RecordsEncyclopedia() {
     }
   }, [archive.data])
   const [open, setOpen] = useState<string | null>(null)
+  // Manual records apply to the whole archive, so they are shown beside the
+  // calculated figures only when no filter is active.
+  const manual = useManualRecords()
+  const filtered = Object.values(f).some(Boolean)
+  const knownIds = new Set((records ?? []).map((r) => r.id))
+  const manualByKey = new Map<string, ManualRecord[]>()
+  for (const m of manual.data ?? [])
+    if (m.record_key && knownIds.has(m.record_key))
+      manualByKey.set(m.record_key, [
+        ...(manualByKey.get(m.record_key) ?? []),
+        m,
+      ])
+  const standalone = (manual.data ?? []).filter(
+    (m) => !m.record_key || !knownIds.has(m.record_key),
+  )
   const groups = useMemo(() => {
     const g = new Map<string, GRecord[]>()
     for (const r of records ?? [])
@@ -269,6 +289,19 @@ export function RecordsEncyclopedia() {
           />
         </div>
       </Card>
+      {standalone.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="font-bold text-ink">أرقام موثقة من المصادر</h2>
+          <p className="text-xs text-ink-soft">
+            مُدخلة يدويًا من المصادر، ولا تتأثر بالفلاتر.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {standalone.map((m) => (
+              <ManualRecordCard key={m.id} m={m} />
+            ))}
+          </div>
+        </section>
+      )}
       {archive.isLoading || !records ? (
         <Spinner label="جارٍ حساب الأرقام من الأرشيف…" />
       ) : (
@@ -282,6 +315,7 @@ export function RecordsEncyclopedia() {
                   r={r}
                   open={open === r.id}
                   onToggle={() => setOpen(open === r.id ? null : r.id)}
+                  manual={filtered ? [] : (manualByKey.get(r.id) ?? [])}
                 />
               ))}
             </div>
@@ -292,14 +326,65 @@ export function RecordsEncyclopedia() {
   )
 }
 
+function ManualRecordCard({ m }: { m: ManualRecord }) {
+  const to = manualRecordLink(m)
+  return (
+    <div className="flex flex-col gap-1 rounded-xl border border-line bg-white p-3">
+      <span className="flex items-center gap-2 text-[11px] text-ink-soft">
+        {m.title}
+        <ManualBadge />
+      </span>
+      <span className="flex items-baseline justify-between gap-2">
+        {to ? (
+          <Link
+            to={to}
+            className="text-sm font-bold text-ink hover:text-brand-700"
+          >
+            {m.holder}
+          </Link>
+        ) : (
+          <span className="text-sm font-bold text-ink">{m.holder}</span>
+        )}
+        <span className="font-extrabold text-brand-700">{m.value}</span>
+      </span>
+      <ManualMeta m={m} />
+    </div>
+  )
+}
+
+const ManualBadge = () => (
+  <span className="rounded bg-amber-50 px-1.5 text-[10px] font-bold text-amber-800">
+    موثق يدويًا
+  </span>
+)
+
+function ManualMeta({ m }: { m: ManualRecord }) {
+  const bits = [
+    m.period,
+    m.scope,
+    m.record_date,
+    m.source && `المصدر: ${m.source.title}`,
+  ].filter(Boolean)
+  return (
+    <>
+      {bits.length > 0 && (
+        <span className="text-[11px] text-ink-soft">{bits.join(' · ')}</span>
+      )}
+      {m.notes && <span className="text-[11px] text-ink-soft">{m.notes}</span>}
+    </>
+  )
+}
+
 function RecordCard({
   r,
   open,
   onToggle,
+  manual,
 }: {
   r: GRecord
   open: boolean
   onToggle: () => void
+  manual: ManualRecord[]
 }) {
   const top = r.items[0]
   const tied = top
@@ -349,6 +434,30 @@ function RecordCard({
           </span>
         )}
       </button>
+      {manual.map((m) => (
+        <div
+          key={m.id}
+          className="flex flex-col gap-0.5 border-t border-dashed border-line px-3 py-2"
+        >
+          <span className="flex items-center justify-between gap-2 text-xs">
+            <span className="flex items-center gap-2">
+              <ManualBadge />
+              {manualRecordLink(m) ? (
+                <Link
+                  to={manualRecordLink(m)!}
+                  className="font-bold text-ink hover:text-brand-700"
+                >
+                  {m.holder}
+                </Link>
+              ) : (
+                <span className="font-bold text-ink">{m.holder}</span>
+              )}
+            </span>
+            <span className="font-bold text-brand-700">{m.value}</span>
+          </span>
+          <ManualMeta m={m} />
+        </div>
+      ))}
       {open && (
         <div className="border-t border-line p-3">
           {r.note && <p className="mb-2 text-[11px] text-ink-soft">{r.note}</p>}
