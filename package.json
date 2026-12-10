@@ -10,8 +10,9 @@
     "typecheck": "tsc -b --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "prettier --check . && oxlint && tsc -b --noEmit",
-    "preview": "vite preview"
+    "check": "prettier --check . && oxlint && tsc -b --noEmit && vitest run",
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",
@@ -33,6 +34,7 @@
     "prettier": "^3.9.6",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
-    "vite": "^8.2.2"
+    "vite": "^8.2.2",
+    "vitest": "5.1.1"
   }
 }

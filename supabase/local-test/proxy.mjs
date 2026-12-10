@@ -18,7 +18,12 @@ http
     if (req.method === 'OPTIONS') return res.writeHead(204, cors).end()
     if (req.url.startsWith('/rest/v1/')) {
       const up = http.request(
-        { ...REST, method: req.method, path: req.url.slice('/rest/v1'.length), headers: { ...req.headers, host: `${REST.host}:${REST.port}` } },
+        {
+          ...REST,
+          method: req.method,
+          path: req.url.slice('/rest/v1'.length),
+          headers: { ...req.headers, host: `${REST.host}:${REST.port}` },
+        },
         (r) => {
           res.writeHead(r.statusCode, { ...r.headers, ...cors })
           r.pipe(res)
@@ -29,9 +34,18 @@ http
     }
     if (req.url.startsWith('/auth/v1/user')) {
       res.writeHead(200, { ...cors, 'content-type': 'application/json' })
-      return res.end(JSON.stringify({ id: process.env.TEST_USER_ID, email: 'admin@test.local', aud: 'authenticated', role: 'authenticated' }))
+      return res.end(
+        JSON.stringify({
+          id: process.env.TEST_USER_ID,
+          email: 'admin@test.local',
+          aud: 'authenticated',
+          role: 'authenticated',
+        }),
+      )
     }
     res.writeHead(404, { ...cors, 'content-type': 'application/json' })
     res.end(JSON.stringify({ error: 'not available in local test' }))
   })
-  .listen(54321, '127.0.0.1', () => console.log('local gateway on http://127.0.0.1:54321'))
+  .listen(54321, '127.0.0.1', () =>
+    console.log('local gateway on http://127.0.0.1:54321'),
+  )
