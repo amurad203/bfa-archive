@@ -1,5 +1,6 @@
 // Referees: profile with matches by role, cards and penalties given as the
 // main referee, and the full list of matches with the role held.
+import { birthLine } from '@/lib/partialDate'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
@@ -160,14 +161,12 @@ export function RefereeDetail() {
                   {r.country.flag_emoji} {r.country.name_ar}
                 </span>
               )}
-              {(r.date_of_birth || r.birth_place) && (
+              {(birthLine(r) || r.birth_place) && (
                 <span>
-                  الميلاد:{' '}
-                  {r.date_of_birth && (
-                    <span className="ltr-nums">{r.date_of_birth}</span>
-                  )}
-                  {r.date_of_birth && r.birth_place && ' — '}
-                  {r.birth_place}
+                  {birthLine(r)?.label ?? 'مكان الميلاد'}:{' '}
+                  {[birthLine(r)?.text, r.birth_place]
+                    .filter(Boolean)
+                    .join(' — ')}
                 </span>
               )}
               {(r.career_start_year || data.rows.length > 0) && (

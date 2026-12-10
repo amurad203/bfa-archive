@@ -9,13 +9,20 @@ import { normalizeAr } from '@/lib/normalize'
 import { fetchAll } from '@/lib/stats'
 import { parseCsv } from '@/lib/csv'
 import { excelSerialToDate, readXlsx } from '@/lib/xlsx'
+import {
+  BIRTH,
+  formatPartial,
+  parsePartial,
+  readPartial,
+  writePartial,
+} from '@/lib/partialDate'
 import { Button, Card, EmptyState, Select } from '@/components/ui'
 
 interface FieldSpec {
   name: string
   label: string
   required?: boolean
-  kind?: 'date' | 'int' | 'country' | 'list' | 'enum'
+  kind?: 'date' | 'partialDate' | 'int' | 'country' | 'list' | 'enum'
   options?: string[]
 }
 const ENTITIES: Record<
@@ -37,8 +44,8 @@ const ENTITIES: Record<
       },
       {
         name: 'date_of_birth',
-        label: 'تاريخ الميلاد (yyyy-mm-dd)',
-        kind: 'date',
+        label: 'تاريخ الميلاد (كامل، شهر وسنة، سنة، حوالي، نطاق)',
+        kind: 'partialDate',
       },
       { name: 'birth_place', label: 'مكان الميلاد' },
       {
@@ -62,7 +69,11 @@ const ENTITIES: Record<
         label: 'رمز الجنسية',
         kind: 'country',
       },
-      { name: 'date_of_birth', label: 'تاريخ الميلاد', kind: 'date' },
+      {
+        name: 'date_of_birth',
+        label: 'تاريخ الميلاد',
+        kind: 'partialDate',
+      },
       { name: 'notes', label: 'ملاحظات' },
     ],
   },
@@ -77,7 +88,11 @@ const ENTITIES: Record<
         label: 'رمز الجنسية',
         kind: 'country',
       },
-      { name: 'date_of_birth', label: 'تاريخ الميلاد', kind: 'date' },
+      {
+        name: 'date_of_birth',
+        label: 'تاريخ الميلاد',
+        kind: 'partialDate',
+      },
       { name: 'notes', label: 'ملاحظات' },
     ],
   },
@@ -167,6 +182,16 @@ export function ImportPage() {
       for (const f of spec.fields) {
         const col = map[f.name]
         let raw = col == null ? '' : (r[col] ?? '').trim()
+        if (f.kind === 'partialDate') {
+          // 1958 is a birth year, not an invalid date (Phase 2 §3.10).
+          const pd = parsePartial(raw)
+          if (!pd)
+            errors.push(
+              `${f.label}: صيغة غير صحيحة (مثال: 1958-05-15، 1958-05، 1958، حوالي 1958، 1957-1959)`,
+            )
+          else Object.assign(values, writePartial(pd, BIRTH))
+          continue
+        }
         // Excel keeps dates as day numbers.
         if (f.kind === 'date') raw = excelSerialToDate(raw) ?? raw
         if (!raw) {
@@ -355,9 +380,13 @@ export function ImportPage() {
                             .filter((f) => map[f.name] != null)
                             .map((f) => (
                               <td key={f.name} className="px-2 py-1">
-                                {Array.isArray(c.values[f.name])
-                                  ? (c.values[f.name] as string[]).join('، ')
-                                  : String(c.values[f.name] ?? '')}
+                                {f.kind === 'partialDate'
+                                  ? (formatPartial(
+                                      readPartial(c.values, BIRTH),
+                                    ) ?? '')
+                                  : Array.isArray(c.values[f.name])
+                                    ? (c.values[f.name] as string[]).join('، ')
+                                    : String(c.values[f.name] ?? '')}
                               </td>
                             ))}
                           <td className="px-2 py-1">

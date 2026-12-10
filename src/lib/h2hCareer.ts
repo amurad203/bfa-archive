@@ -1,6 +1,7 @@
 // Career-level links between two teams (admin brief §1.5, §1.7): players who
 // represented both clubs and coaches who led both teams, over the WHOLE
 // archive — not only the head-to-head matches, and not affected by filters.
+import { periodSelect, periodText } from './partialDate'
 import { supabase } from './supabase'
 import { fetchAll, fetchIn } from './stats'
 import { PLAYER_COLS, type HPlayer } from './h2h'
@@ -150,7 +151,9 @@ export async function loadCareer(a: string, b: string): Promise<CareerData> {
       .then(({ data }) => (data ?? []) as any[]),
     supabase
       .from('player_team_affiliations')
-      .select('player_id, team_id, start_date, end_date, transfer_type')
+      .select(
+        `player_id, team_id, ${periodSelect('start', 'end')}, transfer_type`,
+      )
       .in('team_id', teams)
       .then(({ data }) => (data ?? []) as any[]),
   ])
@@ -320,8 +323,9 @@ export async function loadCareer(a: string, b: string): Promise<CareerData> {
           .filter((x) => x.player_id === player.id)
           .map((x) => ({
             teamId: x.team_id,
-            start: x.start_date,
-            end: x.end_date,
+            // As documented: a date, a month or a year (Phase 2 §3.11).
+            start: periodText(x, 'start'),
+            end: periodText(x, 'end'),
             type: x.transfer_type,
           })),
       }

@@ -8,7 +8,51 @@ import { ImageUpload } from './ImageUpload'
 import { DuplicateWarning } from './DuplicateWarning'
 import { AuditTimeline } from './AuditTimeline'
 import { Combobox } from './Combobox'
-import { usePlayers } from '@/lib/refData'
+import { usePlayers, useSources } from '@/lib/refData'
+import {
+  BIRTH,
+  DEATH,
+  EMPTY,
+  readPartial,
+  validatePartial,
+  writePartial,
+  type DateCols,
+  type PartialDate,
+  type Precision,
+} from '@/lib/partialDate'
+import { PartialDateInput } from './PartialDateInput'
+
+function SourcePick({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (v: string) => void
+}) {
+  const sources = useSources()
+  return (
+    <Select value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">—</option>
+      {(sources.data ?? []).map((s) => (
+        <option key={s.id} value={s.id}>
+          {s.title}
+        </option>
+      ))}
+    </Select>
+  )
+}
+
+const PARTIAL_COLS: Record<'birth' | 'death', DateCols> = {
+  birth: BIRTH,
+  death: DEATH,
+}
+const parsePd = (s: string | undefined): PartialDate => {
+  try {
+    return s ? (JSON.parse(s) as PartialDate) : EMPTY
+  } catch {
+    return EMPTY
+  }
+}
 
 function PlayerPick({
   value,
@@ -48,6 +92,10 @@ export type FieldDef = {
     | 'list'
     /** uuid of a player, picked by name. */
     | 'player'
+    /** A partial historical date stored across several columns (0025). */
+    | 'partialDate'
+    /** uuid of a source, picked from the sources list. */
+    | 'source'
   required?: boolean
   hint?: string
   dir?: 'rtl' | 'ltr'
@@ -64,6 +112,9 @@ export type FieldDef = {
    * being edited already has a value.
    */
   revealLabel?: string
+  /** partialDate fields: which date (columns) and the precisions offered. */
+  partial?: 'birth' | 'death'
+  precisions?: Precision[]
 }
 
 interface Props {
@@ -127,7 +178,19 @@ export function GenericEntityForm({
       const nextRevealed: Record<string, boolean> = {}
       for (const f of fields) {
         const v = existing[f.name]
-        const str = v == null ? '' : Array.isArray(v) ? v.join('، ') : String(v)
+        const pd =
+          f.type === 'partialDate'
+            ? readPartial(existing, PARTIAL_COLS[f.partial ?? 'birth'])
+            : null
+        const str = pd
+          ? pd.precision
+            ? JSON.stringify(pd)
+            : ''
+          : v == null
+            ? ''
+            : Array.isArray(v)
+              ? v.join('، ')
+              : String(v)
         next[f.name] = str
         // Auto-reveal any conditional field that already carries a value.
         if (f.revealLabel && str !== '') nextRevealed[f.name] = true
@@ -138,7 +201,8 @@ export function GenericEntityForm({
       // Defaults for a new row.
       const next: Record<string, string> = {}
       for (const f of fields) {
-        next[f.name] = f.type === 'country' ? 'BH' : ''
+        // Fields behind a checkbox (e.g. second nationality) start empty.
+        next[f.name] = f.type === 'country' && !f.revealLabel ? 'BH' : ''
       }
       setValues(next)
     }
@@ -153,7 +217,23 @@ export function GenericEntityForm({
       }
       const payload: Record<string, unknown> = {}
       for (const f of fields) {
-        const raw = values[f.name]?.trim() ?? ''
+        if (f.type === 'partialDate') {
+          // A hidden (unrevealed) date is saved as not entered.
+          const pd =
+            f.revealLabel && !revealed[f.name] ? EMPTY : parsePd(values[f.name])
+          const problem = validatePartial(pd)
+          if (problem) throw new Error(`${f.label}: ${problem}`)
+          Object.assign(
+            payload,
+            writePartial(pd, PARTIAL_COLS[f.partial ?? 'birth']),
+          )
+          continue
+        }
+        // A field left hidden behind its checkbox is saved as empty.
+        const raw =
+          f.revealLabel && !revealed[f.name]
+            ? ''
+            : (values[f.name]?.trim() ?? '')
         payload[f.name] =
           f.type === 'list'
             ? raw
@@ -276,6 +356,18 @@ export function GenericEntityForm({
                         </option>
                       ))}
                     </Select>
+                  ) : f.type === 'partialDate' ? (
+                    <PartialDateInput
+                      label={f.label}
+                      value={parsePd(values[f.name])}
+                      onChange={(pd) => set(f.name, JSON.stringify(pd))}
+                      precisions={f.precisions}
+                    />
+                  ) : f.type === 'source' ? (
+                    <SourcePick
+                      value={values[f.name] ?? ''}
+                      onChange={(v) => set(f.name, v)}
+                    />
                   ) : f.type === 'player' ? (
                     <PlayerPick
                       value={values[f.name] || null}

@@ -1,5 +1,6 @@
 // Encyclopedia pages: finals (§15), notable events (§19), shirt numbers (§17),
 // professional players (§16), transfers (§13) and interim coaches (§22).
+import { periodSelect, periodText } from '@/lib/partialDate'
 import { Suspense, lazy, type ReactNode, useMemo, useState } from 'react'
 import { TransferNetwork } from '@/components/TransferNetwork'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -672,7 +673,7 @@ export function TransfersEncyclopedia() {
       const { data } = await supabase
         .from('player_team_affiliations')
         .select(
-          'id, start_date, end_date, transfer_type, player:player_id(id, name_ar), team:team_id(id, name_ar, country_code)',
+          `id, ${periodSelect('start', 'end')}, transfer_type, player:player_id(id, name_ar), team:team_id(id, name_ar, country_code)`,
         )
         .order('start_date', { ascending: false, nullsFirst: false })
       return (data ?? []) as any[]
@@ -852,11 +853,11 @@ export function TransfersEncyclopedia() {
                 }[x.transfer_type as string] ??
                   x.transfer_type ??
                   '—',
-                <span key="f" className="ltr-nums text-xs">
-                  {x.start_date ?? '؟'}
+                <span key="f" className="text-xs">
+                  {periodText(x, 'start') ?? '؟'}
                 </span>,
-                <span key="e" className="ltr-nums text-xs">
-                  {x.end_date ?? '…'}
+                <span key="e" className="text-xs">
+                  {periodText(x, 'end') ?? '…'}
                 </span>,
               ],
             }))}
@@ -882,7 +883,7 @@ export function InterimCoachesEncyclopedia() {
       const { data } = await supabase
         .from('coaching_stints')
         .select(
-          'id, coach_id, team_id, start_date, end_date, role, notes, coach:coach_id(id, name_ar, photo_url), team:team_id(id, name_ar, logo_url)',
+          `id, coach_id, team_id, ${periodSelect('start', 'end')}, role, notes, coach:coach_id(id, name_ar, photo_url), team:team_id(id, name_ar, logo_url)`,
         )
         .in('role', ['interim', 'caretaker'])
       return (data ?? []) as unknown as StintRow[]
@@ -942,9 +943,12 @@ export function InterimCoachesEncyclopedia() {
               >
                 {r.stint.team?.name_ar}
               </Link>,
-              <span key="d" className="ltr-nums text-xs">
-                {r.stint.start_date ?? r.matches[0]?.match_date ?? '؟'} →{' '}
-                {r.stint.end_date ??
+              <span key="d" className="text-xs">
+                {periodText(r.stint, 'start') ??
+                  r.matches[0]?.match_date ??
+                  '؟'}{' '}
+                →{' '}
+                {periodText(r.stint, 'end') ??
                   r.matches[r.matches.length - 1]?.match_date ??
                   '…'}
               </span>,

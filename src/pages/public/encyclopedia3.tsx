@@ -1,5 +1,6 @@
 // Encyclopedia pages for admin-designated records: derbies (§14), football
 // families (§18) and historical clubs and mergers (§21).
+import { periodSelect } from '@/lib/partialDate'
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -583,7 +584,7 @@ export function HistoricalClubsPage() {
           ),
         supabase
           .from('team_name_history')
-          .select('team_id, name_ar, from_date, to_date'),
+          .select(`team_id, name_ar, ${periodSelect('from', 'to')}`),
       ])
       return {
         teams: (teams.data ?? []) as any[],
@@ -643,7 +644,9 @@ export function HistoricalClubsPage() {
               const names = d.names
                 .filter((n) => n.team_id === t.id)
                 .sort((x, y) =>
-                  (x.from_date ?? '').localeCompare(y.from_date ?? ''),
+                  (x.from_date ?? String(x.from_year ?? '')).localeCompare(
+                    y.from_date ?? String(y.from_year ?? ''),
+                  ),
                 )
               const tl = [...(tiers.get(t.id) ?? [])].sort()
               return (
@@ -680,8 +683,8 @@ export function HistoricalClubsPage() {
                         <span key={i}>
                           {n.name_ar}{' '}
                           <span className="ltr-nums text-ink-soft">
-                            ({n.from_date?.slice(0, 4) ?? '؟'}–
-                            {n.to_date?.slice(0, 4) ?? '…'})
+                            ({n.from_date?.slice(0, 4) ?? n.from_year ?? '؟'}–
+                            {n.to_date?.slice(0, 4) ?? n.to_year ?? '…'})
                           </span>
                           {i < names.length - 1 ? '، ' : ''}
                         </span>

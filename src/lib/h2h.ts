@@ -104,6 +104,11 @@ export interface HPlayer {
   name_ar: string
   photo_url: string | null
   date_of_birth: string | null
+  /** Partial birth dates (migration 0025); see lib/partialDate. */
+  birth_precision?: string | null
+  birth_year?: number | null
+  birth_month?: number | null
+  birth_year_to?: number | null
   position: string | null
   nationality_country_code: string | null
   country: { name_ar: string; flag_emoji: string | null } | null
@@ -143,7 +148,7 @@ export const EVENT_MATCH_COLS = `${TEAM_MATCH_COLS}, decision_method, ended_minu
   champ:competition_season_id(champion_team_id)`
 
 export const PLAYER_COLS =
-  'id, name_ar, photo_url, date_of_birth, position, nationality_country_code, country:nationality_country_code(name_ar, flag_emoji)'
+  'id, name_ar, photo_url, date_of_birth, birth_precision, birth_year, birth_month, birth_year_to, position, nationality_country_code, country:nationality_country_code(name_ar, flag_emoji)'
 
 export async function loadH2H(a: string, b: string): Promise<H2HData> {
   const matches = (

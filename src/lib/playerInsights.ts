@@ -2,6 +2,7 @@
 // international record, shirt numbers, special goals, and — from the full
 // events of his matches — teammates, opponents, coaches and stadiums.
 // Everything comes from documented matches; nothing is inferred.
+import { periodSelect } from './partialDate'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
 import {
@@ -381,7 +382,7 @@ export function usePlayerExtras(id: string) {
         supabase
           .from('player_team_affiliations')
           .select(
-            'id, start_date, end_date, shirt_number, transfer_type, notes, team:team_id(id, name_ar, team_type)',
+            `id, ${periodSelect('start', 'end')}, shirt_number, transfer_type, notes, team:team_id(id, name_ar, team_type)`,
           )
           .eq('player_id', id)
           .order('start_date', { nullsFirst: false }),

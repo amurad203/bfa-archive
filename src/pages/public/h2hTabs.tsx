@@ -2050,8 +2050,7 @@ export function BothClubsTab({ v, allParts }: { v: View; allParts: Part[] }) {
                   فترات التسجيل الموثقة:{' '}
                   {x.affiliations.map((a, i) => (
                     <span key={i}>
-                      {v.name(a.teamId)} <Num>{a.start ?? '؟'}</Num> –{' '}
-                      <Num>{a.end ?? '؟'}</Num>
+                      {v.name(a.teamId)} {a.start ?? '؟'} – {a.end ?? '؟'}
                       {i < x.affiliations.length - 1 ? '، ' : ''}
                     </span>
                   ))}

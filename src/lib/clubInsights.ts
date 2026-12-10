@@ -2,6 +2,7 @@
 // timeline, seasons register, player register and club records. Titles come
 // from each competition season's recorded champion, so they appear even when
 // the matches of that season are not in the archive yet.
+import { periodSelect, periodText } from './partialDate'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
 import {
@@ -56,6 +57,8 @@ export interface NameRow {
   name_en: string | null
   from_date: string | null
   to_date: string | null
+  from_year?: number | null
+  to_year?: number | null
   notes: string | null
 }
 
@@ -79,14 +82,14 @@ export function useClubRecords(teamId: string) {
           .eq('team_id', teamId),
         supabase
           .from('team_name_history')
-          .select('id, name_ar, name_en, from_date, to_date, notes')
+          .select(`id, name_ar, name_en, ${periodSelect('from', 'to')}, notes`)
           .eq('team_id', teamId)
           .order('from_date', { nullsFirst: true }),
       ])
       return {
         honours: (honours.data ?? []) as unknown as CsRow[],
         standings: (standings.data ?? []) as unknown as StandingRow[],
-        names: (names.data ?? []) as NameRow[],
+        names: (names.data ?? []) as unknown as NameRow[],
       }
     },
   })
@@ -259,9 +262,10 @@ export function history(
     })
   for (const n of rec.names)
     items.push({
-      date: n.from_date ?? '',
+      // A year-only date sorts by its year, as founding years already do.
+      date: n.from_date ?? (n.from_year != null ? String(n.from_year) : ''),
       kind: 'name',
-      text: `الاسم: ${n.name_ar}${n.to_date ? ` (حتى ${n.to_date.slice(0, 4)})` : ''}`,
+      text: `الاسم: ${n.name_ar}${periodText(n, 'to') ? ` (حتى ${periodText(n, 'to')})` : ''}`,
     })
   const asc = [...matches].sort(byDateAsc)
   if (asc[0])

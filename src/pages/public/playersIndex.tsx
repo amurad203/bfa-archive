@@ -1,5 +1,12 @@
 // Players A–Z: letter tabs with counts, filters, and a sortable table of
 // position, date of birth, matches and goals.
+import {
+  BIRTH,
+  formatPartial,
+  matchesYears,
+  readPartial,
+  yearSpan,
+} from '@/lib/partialDate'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -21,6 +28,10 @@ interface Row {
   name_ar: string
   position: string | null
   date_of_birth: string | null
+  birth_precision: string | null
+  birth_year: number | null
+  birth_month: number | null
+  birth_year_to: number | null
   nationality_country_code: string | null
   photo_url: string | null
   caps: number
@@ -33,6 +44,14 @@ export function PlayersPage() {
   const [q, setQ] = useState('')
   const [nat, setNat] = useState<'' | 'bh' | 'foreign'>('')
   const [pos, setPos] = useState('')
+  // Birth year ('y1958') or decade ('d1950'), kept in the link (brief §3.8).
+  const born = params.get('born') ?? ''
+  const setBorn = (v: string) => {
+    const next = new URLSearchParams(params)
+    if (v) next.set('born', v)
+    else next.delete('born')
+    setParams(next, { replace: true })
+  }
   const [sort, setSort] = useState<'name' | 'caps' | 'goals'>('name')
   const [limit, setLimit] = useState(150)
 
@@ -44,7 +63,7 @@ export function PlayersPage() {
           supabase
             .from('players')
             .select(
-              'id, name_ar, position, date_of_birth, nationality_country_code, photo_url',
+              'id, name_ar, position, date_of_birth, birth_precision, birth_year, birth_month, birth_year_to, nationality_country_code, photo_url',
             )
             .order('name_ar'),
         ),
@@ -90,15 +109,43 @@ export function PlayersPage() {
 
   const isBh = (r: Row) =>
     !r.nationality_country_code || r.nationality_country_code === 'BH'
+  const bornRange = useMemo<[number, number] | null>(
+    () =>
+      /^[yd]\d{4}$/.test(born)
+        ? born[0] === 'y'
+          ? [Number(born.slice(1)), Number(born.slice(1))]
+          : [Number(born.slice(1)), Number(born.slice(1)) + 9]
+        : null,
+    [born],
+  )
+  // Uncertain matches (approximate years, overlapping ranges) are marked.
+  const bornMatch = useMemo(() => {
+    const m = new Map<string, 'exact' | 'uncertain' | null>()
+    if (bornRange)
+      for (const r of data ?? [])
+        m.set(r.id, matchesYears(readPartial(r, BIRTH), ...bornRange))
+    return m
+  }, [data, bornRange])
+  const bornOptions = useMemo(() => {
+    const years = new Set<number>()
+    for (const r of data ?? []) {
+      const span = yearSpan(readPartial(r, BIRTH))
+      if (span) for (let y = span[0]; y <= span[1]; y++) years.add(y)
+    }
+    const sorted = [...years].sort((a, b) => a - b)
+    const decades = [...new Set(sorted.map((y) => Math.floor(y / 10) * 10))]
+    return { years: sorted, decades }
+  }, [data])
   const base = useMemo(() => {
     const nq = normalizeAr(q)
     return (data ?? []).filter(
       (r) =>
         (!nq || normalizeAr(r.name_ar).includes(nq)) &&
         (!nat || (nat === 'bh') === isBh(r)) &&
-        (!pos || r.position === pos),
+        (!pos || r.position === pos) &&
+        (!bornRange || bornMatch.get(r.id) != null),
     )
-  }, [data, q, nat, pos])
+  }, [data, q, nat, pos, bornRange, bornMatch])
   const letterCounts = useMemo(() => {
     const c = new Map<string, number>()
     for (const r of base) {
@@ -164,6 +211,27 @@ export function PlayersPage() {
             <option key={k} value={k}>
               {v}
             </option>
+          ))}
+        </Select>
+        <Select
+          value={born}
+          onChange={(e) => setBorn(e.target.value)}
+          aria-label="سنة الميلاد"
+        >
+          <option value="">كل سنوات الميلاد</option>
+          {bornOptions.decades.map((d) => (
+            <optgroup key={d} label={`مواليد ${d}–${d + 9}`}>
+              <option value={`d${d}`}>
+                كل مواليد {d}–{d + 9}
+              </option>
+              {bornOptions.years
+                .filter((y) => y >= d && y <= d + 9)
+                .map((y) => (
+                  <option key={y} value={`y${y}`}>
+                    مواليد {y}
+                  </option>
+                ))}
+            </optgroup>
           ))}
         </Select>
         <Select
@@ -243,7 +311,12 @@ export function PlayersPage() {
                       {r.position ? POS[r.position] : '—'}
                     </td>
                     <td className="hidden px-3 py-2 text-center text-xs text-ink-soft sm:table-cell">
-                      <span className="ltr-nums">{r.date_of_birth ?? '—'}</span>
+                      {formatPartial(readPartial(r, BIRTH)) ?? '—'}
+                      {bornMatch.get(r.id) === 'uncertain' && (
+                        <span className="ms-1 rounded bg-amber-50 px-1 text-[10px] text-amber-800">
+                          غير مؤكد
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-center tabular-nums">
                       <span className="ltr-nums">{r.caps}</span>

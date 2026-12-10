@@ -18,6 +18,7 @@ import { Button, Card, EmptyState, Select, Spinner } from '@/components/ui'
 const TABS = [
   { id: 'issues', label: 'الأخطاء المحتملة' },
   { id: 'duplicates', label: 'السجلات المكررة' },
+  { id: 'dates', label: 'تواريخ للمراجعة' },
   { id: 'users', label: 'المستخدمون والصلاحيات' },
 ] as const
 
@@ -44,6 +45,8 @@ export function QualityAdmin() {
         <Issues />
       ) : tab === 'duplicates' ? (
         <Duplicates />
+      ) : tab === 'dates' ? (
+        <DatesToReview />
       ) : (
         <Users />
       )}
@@ -128,7 +131,7 @@ function Duplicates() {
     queryKey: ['dup-people', type],
     queryFn: async () => {
       const cols =
-        'id, name_ar, alt_names, date_of_birth, nationality_country_code'
+        'id, name_ar, alt_names, date_of_birth, birth_precision, birth_year, birth_month, birth_year_to, nationality_country_code'
       return fetchAll<Person>(() => supabase.from(type).select(cols)).catch(
         () =>
           fetchAll<Person>(() =>
@@ -384,6 +387,75 @@ function Users() {
         <p className="text-xs text-red-600">
           {String((change.error as Error).message)}
         </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Full birth dates on 1 January or 1 July — often filled in when only the
+ * year was known (Phase 2 brief §3.12). Listed for review only: some are
+ * real, so nothing is changed automatically.
+ */
+function DatesToReview() {
+  const q = useQuery({
+    queryKey: ['dates-to-review'],
+    queryFn: async () => {
+      const kinds = [
+        ['players', 'لاعب'],
+        ['coaches', 'مدرب'],
+        ['referees', 'حكم'],
+      ] as const
+      const rows = await Promise.all(
+        kinds.map(async ([table, label]) => {
+          const list = await fetchAll<{
+            id: string
+            name_ar: string
+            date_of_birth: string
+          }>(() =>
+            supabase
+              .from(table)
+              .select('id, name_ar, date_of_birth')
+              .not('date_of_birth', 'is', null),
+          )
+          return list
+            .filter((r) => /-(01-01|07-01)$/.test(r.date_of_birth))
+            .map((r) => ({ ...r, table, label }))
+        }),
+      )
+      return rows.flat()
+    },
+  })
+  if (!q.data) return <Spinner />
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-xs text-ink-soft">
+        تواريخ ميلاد كاملة تقع في الأول من يناير أو الأول من يوليو، وقد تكون
+        أُدخلت سابقًا لاستكمال سنة الميلاد. بعضها قد يكون حقيقيًا، لذلك لا
+        يُعدَّل أي منها تلقائيًا: افتح السجل، وإن كانت السنة فقط هي الموثقة
+        فاختر «سنة فقط» في دقة تاريخ الميلاد.
+      </p>
+      {q.data.length === 0 ? (
+        <EmptyState title="لا تواريخ ميلاد تحتاج إلى مراجعة" />
+      ) : (
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
+          {q.data.map((r) => (
+            <li key={`${r.table}-${r.id}`}>
+              <Link
+                to={`/admin/${r.table}/${r.id}/edit`}
+                className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm hover:bg-ground"
+              >
+                <span className="rounded bg-amber-50 px-1.5 text-[10px] font-bold text-amber-800">
+                  {r.label}
+                </span>
+                <span className="flex-1 text-ink">{r.name_ar}</span>
+                <span className="ltr-nums text-xs text-ink-soft">
+                  {r.date_of_birth}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )

@@ -1,5 +1,6 @@
 // Player profile: hero, ~15 clickable stat tiles that drill into the matches
 // behind each number, and breakdowns by team / competition / season.
+import { birthLine, deathText } from '@/lib/partialDate'
 import { ShareButton } from '@/components/ShareCard'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -114,17 +115,6 @@ const PRED: Record<FilterKey, (e: Entry) => boolean> = {
   L: (e) => resultFor(e.match, e.teamId) === 'L',
 }
 
-function ageFromDob(dob?: string | null): number | null {
-  if (!dob) return null
-  const b = new Date(dob)
-  if (Number.isNaN(b.getTime())) return null
-  const now = new Date()
-  let age = now.getFullYear() - b.getFullYear()
-  const m = now.getMonth() - b.getMonth()
-  if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age--
-  return age
-}
-
 export function PlayerDetail() {
   const { id } = useParams()
   const { data: p, isLoading } = useQuery({
@@ -145,7 +135,7 @@ export function PlayerDetail() {
   const allCards = career.data?.cards ?? []
   const foreign =
     !!p.nationality_country_code && p.nationality_country_code !== 'BH'
-  const age = ageFromDob(p.date_of_birth)
+  const birth = birthLine(p)
   const goals = entries.reduce((n, e) => n + e.goals.length, 0)
   const timedEntries = entries.filter((e) => e.app?.minutes_played != null)
   const minutes = timedEntries.length
@@ -240,19 +230,15 @@ export function PlayerDetail() {
                   value={FOOT_LABELS[p.preferred_foot] ?? p.preferred_foot}
                 />
               )}
-              {(p.date_of_birth || p.birth_place) && (
+              {(birth || p.birth_place) && (
                 <InfoBit
-                  label="الميلاد"
-                  value={[
-                    p.date_of_birth &&
-                      `${p.date_of_birth}${age != null && !p.death_date ? ` (${age} سنة)` : ''}`,
-                    p.birth_place,
-                  ]
+                  label={birth?.label ?? 'مكان الميلاد'}
+                  value={[birth?.text, p.birth_place]
                     .filter(Boolean)
                     .join(' — ')}
                 />
               )}
-              {p.death_date && <InfoBit label="الوفاة" value={p.death_date} />}
+              {deathText(p) && <InfoBit label="الوفاة" value={deathText(p)!} />}
               {p.career_status && (
                 <InfoBit
                   label="الحالة"

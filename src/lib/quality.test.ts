@@ -143,6 +143,54 @@ describe('duplicate people', () => {
       ]),
     ).toHaveLength(0)
   })
+  it('birth years that cannot overlap mean different people', () => {
+    expect(
+      duplicatePairs([
+        {
+          id: '1',
+          name_ar: 'عادل محمد',
+          birth_precision: 'year',
+          birth_year: 1958,
+        },
+        {
+          id: '2',
+          name_ar: 'عادل محمد',
+          birth_precision: 'year',
+          birth_year: 1970,
+        },
+      ]),
+    ).toHaveLength(0)
+  })
+  it('a year inside the other record’s range, or an approximate year, stays possible', () => {
+    expect(
+      duplicatePairs([
+        {
+          id: '1',
+          name_ar: 'عادل محمد',
+          birth_precision: 'year',
+          birth_year: 1958,
+        },
+        {
+          id: '2',
+          name_ar: 'عادل محمد',
+          birth_precision: 'year_range',
+          birth_year: 1957,
+          birth_year_to: 1959,
+        },
+      ]),
+    ).toHaveLength(1)
+    expect(
+      duplicatePairs([
+        { id: '1', name_ar: 'عادل محمد', date_of_birth: '1958-05-15' },
+        {
+          id: '2',
+          name_ar: 'عادل محمد',
+          birth_precision: 'approx_year',
+          birth_year: 1960,
+        },
+      ]),
+    ).toHaveLength(1)
+  })
   it('one missing birth date is still a possible duplicate', () => {
     expect(
       duplicatePairs([

@@ -1,5 +1,7 @@
 // Coaches: chronological spells per team (numbered, with tenure) and a full
 // coach profile — record, spells, players used, scorers.
+import { periodBound } from '@/lib/partialDate'
+import { birthLine, deathText } from '@/lib/partialDate'
 import { useMemo } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -367,21 +369,15 @@ export function CoachDetail() {
                   {c.country.flag_emoji} {c.country.name_ar}
                 </span>
               )}
-              {(c.date_of_birth || c.birth_place) && (
+              {(birthLine(c) || c.birth_place) && (
                 <span>
-                  الميلاد:{' '}
-                  {c.date_of_birth && (
-                    <span className="ltr-nums">{c.date_of_birth}</span>
-                  )}
-                  {c.date_of_birth && c.birth_place && ' — '}
-                  {c.birth_place}
+                  {birthLine(c)?.label ?? 'مكان الميلاد'}:{' '}
+                  {[birthLine(c)?.text, c.birth_place]
+                    .filter(Boolean)
+                    .join(' — ')}
                 </span>
               )}
-              {c.death_date && (
-                <span>
-                  الوفاة: <span className="ltr-nums">{c.death_date}</span>
-                </span>
-              )}
+              {deathText(c) && <span>الوفاة: {deathText(c)}</span>}
               {c.player_id && (
                 <Link
                   to={`/players/${c.player_id}`}
@@ -750,7 +746,7 @@ function isInterim(
     (x) =>
       x.team_id === teamId &&
       (x.role === 'interim' || x.role === 'caretaker') &&
-      (!x.start_date || x.start_date <= to) &&
-      (!x.end_date || x.end_date >= from),
+      (!periodBound(x, 'start') || periodBound(x, 'start')! <= to) &&
+      (!periodBound(x, 'end') || periodBound(x, 'end')! >= from),
   )
 }

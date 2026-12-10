@@ -1,5 +1,13 @@
 // Small editors shown under a person's edit form (admin brief §2):
 // club registrations / transfers / loans, and individual awards.
+import {
+  parsePartial,
+  periodSelect,
+  periodSideCols,
+  periodText,
+  writePartial,
+  type PeriodSide,
+} from '@/lib/partialDate'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
@@ -39,6 +47,20 @@ function Row({
   )
 }
 
+/**
+ * One end of a period from what the editor typed: a full date, a month
+ * (1975-05), a year (1975) or an approximate year — never completed with an
+ * invented day or month (Phase 2 §3.11). Empty means not known.
+ */
+function periodValues(text: string, side: PeriodSide, label: string) {
+  const pd = parsePartial(text)
+  if (!pd || pd.precision === 'year_range')
+    throw new Error(
+      `${label}: صيغة غير صحيحة (مثال: 1975 أو 1975-05 أو 1975-05-15)`,
+    )
+  return writePartial(pd, periodSideCols(side))
+}
+
 export function PlayerTransfers({ playerId }: { playerId: string }) {
   const qc = useQueryClient()
   const teams = useTeams()
@@ -49,7 +71,7 @@ export function PlayerTransfers({ playerId }: { playerId: string }) {
       const { data, error } = await supabase
         .from('player_team_affiliations')
         .select(
-          'id, team_id, start_date, end_date, shirt_number, transfer_type, team:team_id(name_ar)',
+          `id, team_id, ${periodSelect('start', 'end')}, shirt_number, transfer_type, team:team_id(name_ar)`,
         )
         .eq('player_id', playerId)
         .order('start_date', { nullsFirst: false })
@@ -75,8 +97,8 @@ export function PlayerTransfers({ playerId }: { playerId: string }) {
       const { error } = await supabase.from('player_team_affiliations').insert({
         player_id: playerId,
         team_id: f.team,
-        start_date: f.start || null,
-        end_date: f.end || null,
+        ...periodValues(f.start, 'start', 'من'),
+        ...periodValues(f.end, 'end', 'إلى'),
         shirt_number: f.shirt ? Number(f.shirt) : null,
         transfer_type: f.type || null,
       })
@@ -114,7 +136,7 @@ export function PlayerTransfers({ playerId }: { playerId: string }) {
                 ''}
             </span>
             <span className="ltr-nums text-xs text-ink-soft">
-              {a.start_date ?? '؟'} – {a.end_date ?? '…'}
+              {periodText(a, 'start') ?? '؟'} – {periodText(a, 'end') ?? '…'}
             </span>
             {a.shirt_number != null && (
               <span className="ltr-nums text-xs">#{a.shirt_number}</span>
@@ -154,18 +176,18 @@ export function PlayerTransfers({ playerId }: { playerId: string }) {
         </Field>
         <Field label="من">
           <Input
-            type="date"
             dir="ltr"
             value={f.start}
             onChange={(e) => setF({ ...f, start: e.target.value })}
+            placeholder="1975 · 1975-05 · 1975-05-15"
           />
         </Field>
         <Field label="إلى">
           <Input
-            type="date"
             dir="ltr"
             value={f.end}
             onChange={(e) => setF({ ...f, end: e.target.value })}
+            placeholder="1975 · 1975-05 · 1975-05-15"
           />
         </Field>
         <Field label="القميص">
@@ -357,7 +379,7 @@ export function CoachStints({ coachId }: { coachId: string }) {
       const { data, error } = await supabase
         .from('coaching_stints')
         .select(
-          'id, team_id, start_date, end_date, role, notes, team:team_id(name_ar)',
+          `id, team_id, ${periodSelect('start', 'end')}, role, notes, team:team_id(name_ar)`,
         )
         .eq('coach_id', coachId)
         .order('start_date', { nullsFirst: false })
@@ -383,8 +405,8 @@ export function CoachStints({ coachId }: { coachId: string }) {
       const { error } = await supabase.from('coaching_stints').insert({
         coach_id: coachId,
         team_id: f.team,
-        start_date: f.start || null,
-        end_date: f.end || null,
+        ...periodValues(f.start, 'start', 'من'),
+        ...periodValues(f.end, 'end', 'إلى'),
         role: f.role,
         notes: f.notes.trim() || null,
       })
@@ -420,7 +442,7 @@ export function CoachStints({ coachId }: { coachId: string }) {
               {COACH_ROLES.find((r) => r.value === s.role)?.label ?? s.role}
             </span>
             <span className="ltr-nums text-xs text-ink-soft">
-              {s.start_date ?? '؟'} – {s.end_date ?? '…'}
+              {periodText(s, 'start') ?? '؟'} – {periodText(s, 'end') ?? '…'}
             </span>
             {s.notes && (
               <span className="text-xs text-ink-soft">{s.notes}</span>
@@ -459,18 +481,18 @@ export function CoachStints({ coachId }: { coachId: string }) {
         </Field>
         <Field label="من">
           <Input
-            type="date"
             dir="ltr"
             value={f.start}
             onChange={(e) => setF({ ...f, start: e.target.value })}
+            placeholder="1975 · 1975-05 · 1975-05-15"
           />
         </Field>
         <Field label="إلى">
           <Input
-            type="date"
             dir="ltr"
             value={f.end}
             onChange={(e) => setF({ ...f, end: e.target.value })}
+            placeholder="1975 · 1975-05 · 1975-05-15"
           />
         </Field>
         <Field label="سبب التكليف / ملاحظة">
@@ -505,7 +527,7 @@ export function TeamNames({ teamId }: { teamId: string }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('team_name_history')
-        .select('id, name_ar, name_en, from_date, to_date, notes')
+        .select(`id, name_ar, name_en, ${periodSelect('from', 'to')}, notes`)
         .eq('team_id', teamId)
         .order('from_date', { nullsFirst: true })
       if (error) throw error
@@ -524,8 +546,8 @@ export function TeamNames({ teamId }: { teamId: string }) {
       const { error } = await supabase.from('team_name_history').insert({
         team_id: teamId,
         name_ar: f.name.trim(),
-        from_date: f.from || null,
-        to_date: f.to || null,
+        ...periodValues(f.from, 'from', 'من'),
+        ...periodValues(f.to, 'to', 'إلى'),
         notes: f.notes.trim() || null,
       })
       if (error) throw error
@@ -553,7 +575,7 @@ export function TeamNames({ teamId }: { teamId: string }) {
           <Row key={n.id} onDelete={() => del.mutate(n.id)}>
             <b>{n.name_ar}</b>
             <span className="ltr-nums text-xs text-ink-soft">
-              {n.from_date ?? '؟'} – {n.to_date ?? '…'}
+              {periodText(n, 'from') ?? '؟'} – {periodText(n, 'to') ?? '…'}
             </span>
             {n.notes && (
               <span className="text-xs text-ink-soft">{n.notes}</span>
@@ -575,18 +597,18 @@ export function TeamNames({ teamId }: { teamId: string }) {
         </div>
         <Field label="من">
           <Input
-            type="date"
             dir="ltr"
             value={f.from}
             onChange={(e) => setF({ ...f, from: e.target.value })}
+            placeholder="1975 · 1975-05 · 1975-05-15"
           />
         </Field>
         <Field label="إلى">
           <Input
-            type="date"
             dir="ltr"
             value={f.to}
             onChange={(e) => setF({ ...f, to: e.target.value })}
+            placeholder="1975 · 1975-05 · 1975-05-15"
           />
         </Field>
         <Field label="ملاحظة">

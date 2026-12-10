@@ -77,6 +77,23 @@ Minutes are **never assumed** (brief §36):
 - Minute totals add up known minutes only. The admin review queue lists the
   matches that have appearances with unknown minutes.
 
+## Ages and partial dates
+
+- ✅ A birth date can be complete, a month and year, a year only, an
+  approximate year, a range of years, or documented as unknown. It is never
+  completed with an invented day or month, and the database refuses one.
+- ✅ An exact age (years, months, days) comes only from a full birth date and
+  a full match date. A month, a year or a range gives the possible completed
+  years (born 1958, playing on 15 March 1980: 21 or 22). An approximate year
+  gives an approximate age.
+- ✅ Age records rank exact ages only. People with a partial birth date who
+  could beat the record are listed apart with their possible ages, and the
+  record says it may change.
+- ✅ A year-only birth counts in searches for that year and its decade; an
+  approximate year or an overlapping range is marked uncertain.
+- ✅ Two people with birth years that cannot overlap are never suggested as
+  duplicates.
+
 ## Cards
 
 - A team's cards in a match come from the **documented totals** when they are

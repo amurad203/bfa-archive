@@ -1,6 +1,7 @@
 // Team hub (clubs and national teams): overview with record per competition,
 // latest/upcoming, current coach and participation; plus matches, tournaments,
 // every opponent, all players, latest squad and coaches.
+import { BIRTH, formatPartial, readPartial } from '@/lib/partialDate'
 import { ShareButton } from '@/components/ShareCard'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -75,6 +76,10 @@ interface PlayerRef {
   photo_url: string | null
   position: string | null
   date_of_birth: string | null
+  birth_precision?: string | null
+  birth_year?: number | null
+  birth_month?: number | null
+  birth_year_to?: number | null
 }
 interface PlayerAgg {
   p: PlayerRef
@@ -91,7 +96,8 @@ function useTeamData(id: string) {
   return useQuery({
     queryKey: ['team-hub', id],
     queryFn: async () => {
-      const PLAYER = 'id, name_ar, photo_url, position, date_of_birth'
+      const PLAYER =
+        'id, name_ar, photo_url, position, date_of_birth, birth_precision, birth_year, birth_month, birth_year_to'
       const [{ data: team }, matches, apps, goals] = await Promise.all([
         supabase
           .from('teams')
@@ -917,8 +923,8 @@ function SquadTab({ id, data }: { id: string; data: TeamData }) {
                     <Crest value={a.p.photo_url} name={a.p.name_ar} size={26} />
                     {a.p.name_ar}
                   </Link>,
-                  <span key="d" className="ltr-nums text-xs text-ink-soft">
-                    {a.p.date_of_birth ?? '—'}
+                  <span key="d" className="text-xs text-ink-soft">
+                    {formatPartial(readPartial(a.p, BIRTH)) ?? '—'}
                   </span>,
                   a.matches.size,
                   <b key="g" className="text-brand-600">

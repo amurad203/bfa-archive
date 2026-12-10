@@ -14,6 +14,29 @@ import {
 // ---------------------------------------------------------------------------
 // Players
 // ---------------------------------------------------------------------------
+// Partial birth and death dates (Phase 2 §3): precision + only the parts known.
+const birthFields: FieldDef[] = [
+  {
+    name: 'date_of_birth',
+    label: 'تاريخ الميلاد',
+    type: 'partialDate',
+    partial: 'birth',
+    full: true,
+    hint: 'اختر دقة التاريخ: كامل، شهر وسنة، سنة فقط، سنة تقريبية، نطاق سنوات أو غير معروف',
+  },
+  { name: 'birth_source_id', label: 'مصدر تاريخ الميلاد', type: 'source' },
+  { name: 'birth_note', label: 'ملاحظات تاريخ الميلاد', type: 'text' },
+]
+const deathField: FieldDef = {
+  name: 'death_date',
+  label: 'تاريخ الوفاة',
+  type: 'partialDate',
+  partial: 'death',
+  precisions: ['full', 'month', 'year', 'approx_year', 'unknown'],
+  revealLabel: 'متوفى',
+  full: true,
+}
+
 const positionOpts = [
   { value: 'GK', label: 'حارس' },
   { value: 'DF', label: 'دفاع' },
@@ -55,19 +78,9 @@ const playerFields: FieldDef[] = [
     type: 'country',
     revealLabel: 'يحمل جنسية ثانية',
   },
-  {
-    name: 'date_of_birth',
-    label: 'تاريخ الميلاد',
-    type: 'date',
-    hint: 'اتركه فارغًا إن لم يكن معروفًا',
-  },
+  ...birthFields,
   { name: 'birth_place', label: 'مكان الميلاد', type: 'text' },
-  {
-    name: 'death_date',
-    label: 'تاريخ الوفاة',
-    type: 'date',
-    revealLabel: 'متوفى',
-  },
+  deathField,
   {
     name: 'position',
     label: 'المركز',
@@ -176,14 +189,9 @@ const coachFields: FieldDef[] = [
     hint: 'افصل بينها بفاصلة',
   },
   { name: 'nationality_country_code', label: 'الجنسية', type: 'country' },
-  { name: 'date_of_birth', label: 'تاريخ الميلاد', type: 'date' },
+  ...birthFields,
   { name: 'birth_place', label: 'مكان الميلاد', type: 'text' },
-  {
-    name: 'death_date',
-    label: 'تاريخ الوفاة',
-    type: 'date',
-    revealLabel: 'متوفى',
-  },
+  deathField,
   {
     name: 'player_id',
     label: 'صفحته كلاعب',
@@ -260,7 +268,7 @@ const refereeFields: FieldDef[] = [
     hint: 'افصل بينها بفاصلة',
   },
   { name: 'nationality_country_code', label: 'الجنسية', type: 'country' },
-  { name: 'date_of_birth', label: 'تاريخ الميلاد', type: 'date' },
+  ...birthFields,
   { name: 'birth_place', label: 'مكان الميلاد', type: 'text' },
   {
     name: 'career_start_year',

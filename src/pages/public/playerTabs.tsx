@@ -1,5 +1,6 @@
 // Player profile tabs added for the admin brief §2: career, goal facts and
 // connections (teammates, opponents, coaches, stadiums).
+import { periodText } from '@/lib/partialDate'
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Crest } from '@/components/Crest'
@@ -240,8 +241,8 @@ export function CareerTab({ id, entries }: { id: string; entries: Entry[] }) {
                 a.transfer_type
                   ? (TRANSFER_LABEL[a.transfer_type] ?? a.transfer_type)
                   : '—',
-                <Num key="f">{a.start_date ?? '؟'}</Num>,
-                <Num key="e">{a.end_date ?? '…'}</Num>,
+                <span key="f">{periodText(a, 'start') ?? '؟'}</span>,
+                <span key="e">{periodText(a, 'end') ?? '…'}</span>,
                 a.shirt_number ?? '—',
               ],
             }))}

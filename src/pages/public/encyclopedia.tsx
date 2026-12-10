@@ -400,7 +400,7 @@ function RecordCard({
         onClick={onToggle}
         aria-expanded={open}
         className="flex items-center gap-3 p-3 text-start"
-        disabled={!top}
+        disabled={!top && !r.pending?.length}
       >
         {top && !top.match && (
           <Crest value={top.photo} name={top.label} size={36} />
@@ -421,7 +421,15 @@ function RecordCard({
               {top.match && <MatchLine m={top.match} plain />}
             </>
           ) : (
-            <span className="text-sm text-ink-soft">لا بيانات موثقة</span>
+            <span className="text-sm text-ink-soft">
+              {r.pending?.length ? 'لا أعمار دقيقة موثقة' : 'لا بيانات موثقة'}
+            </span>
+          )}
+          {(r.pending?.length ?? 0) > 0 && (
+            <span className="mt-0.5 text-[10px] text-amber-700">
+              {top ? 'قد يتغير: ' : ''}
+              {r.pending!.length} بتاريخ ميلاد غير مكتمل
+            </span>
           )}
         </span>
         {top && (
@@ -514,6 +522,42 @@ function RecordCard({
               </li>
             ))}
           </ol>
+          {(r.pending?.length ?? 0) > 0 && (
+            <div className="mt-3 rounded-lg bg-amber-50 p-2.5">
+              <p className="text-xs font-bold text-amber-800">
+                حالات بأعمار محتملة أو تقريبية قد تغير الرقم
+              </p>
+              <p className="mb-1 text-[11px] text-amber-800">
+                تاريخ ميلادها غير مكتمل، فلا تدخل في الترتيب الدقيق. استكمال
+                تواريخها قد يغير صاحب الرقم.
+              </p>
+              <ul className="flex flex-col divide-y divide-amber-200/60">
+                {r.pending!.map((x) => (
+                  <li
+                    key={x.id}
+                    className="flex items-center gap-3 py-1 text-sm"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      {x.to ? (
+                        <Link
+                          to={x.to}
+                          className="truncate text-ink hover:text-brand-700"
+                        >
+                          {x.label}
+                        </Link>
+                      ) : (
+                        <span className="truncate text-ink">{x.label}</span>
+                      )}
+                      {x.match && <MatchLine m={x.match} />}
+                    </span>
+                    <span className="shrink-0 text-xs text-ink">
+                      {x.display}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -222,8 +222,8 @@ export function HistoryTab({
                 <li key={n.id}>
                   {n.name_ar}{' '}
                   <span className="ltr-nums text-xs text-ink-soft">
-                    ({n.from_date?.slice(0, 4) ?? '؟'} –{' '}
-                    {n.to_date?.slice(0, 4) ?? '…'})
+                    ({n.from_date?.slice(0, 4) ?? n.from_year ?? '؟'} –{' '}
+                    {n.to_date?.slice(0, 4) ?? n.to_year ?? '…'})
                   </span>
                   {n.notes && (
                     <span className="text-xs text-ink-soft"> · {n.notes}</span>

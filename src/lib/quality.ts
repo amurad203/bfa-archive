@@ -1,5 +1,6 @@
 // Data quality (admin brief §27): possible errors and likely duplicates.
 // A missing lineup is never an error — events stand on their own (§35).
+import { BIRTH, readPartial, yearSpan } from './partialDate'
 import { normalizeAr } from './normalize'
 import { daysBetween, isPlayed } from './stats'
 import { goalOrder, methodOf, type HMatch } from './h2h'
@@ -180,7 +181,25 @@ export interface Person {
   name_ar: string
   alt_names?: string[] | null
   date_of_birth?: string | null
+  birth_precision?: string | null
+  birth_year?: number | null
+  birth_month?: number | null
+  birth_year_to?: number | null
   nationality_country_code?: string | null
+}
+
+/** Recorded birth information that rules out the same person. */
+function differentBirth(x: Person, y: Person) {
+  const a = readPartial(x, BIRTH)
+  const b = readPartial(y, BIRTH)
+  if (a.precision === 'full' && b.precision === 'full') return a.date !== b.date
+  // Partial dates: different people only when the possible years cannot
+  // overlap (approximate years are too loose to rule anyone out).
+  if (a.precision === 'approx_year' || b.precision === 'approx_year')
+    return false
+  const sa = yearSpan(a)
+  const sb = yearSpan(b)
+  return !!sa && !!sb && (sa[1] < sb[0] || sb[1] < sa[0])
 }
 export function duplicatePairs(people: Person[]) {
   const key = (s: string) => normalizeAr(s).replace(/\s+/g, ' ').trim()
@@ -198,13 +217,8 @@ export function duplicatePairs(people: Person[]) {
           p.id.localeCompare(q.id),
         )
         if (x.id === y.id) continue
-        // Different recorded birth dates mean different people.
-        if (
-          x.date_of_birth &&
-          y.date_of_birth &&
-          x.date_of_birth !== y.date_of_birth
-        )
-          continue
+        // Different recorded birth dates (or years) mean different people.
+        if (differentBirth(x, y)) continue
         pairs.set(`${x.id}|${y.id}`, { a: x, b: y, reason: `الاسم «${n}»` })
       }
   }

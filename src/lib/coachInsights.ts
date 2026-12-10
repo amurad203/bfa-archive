@@ -2,6 +2,7 @@
 // results, opponents and rival coaches, stadiums — from his documented
 // matches only. A title is credited to the coach who led the champion in its
 // last match of that competition season (no guessing from a single game).
+import { periodSelect } from './partialDate'
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
@@ -202,7 +203,7 @@ export async function loadStints(coachId: string) {
   const { data } = await supabase
     .from('coaching_stints')
     .select(
-      'id, team_id, start_date, end_date, role, team:team_id(id, name_ar)',
+      `id, team_id, ${periodSelect('start', 'end')}, role, team:team_id(id, name_ar)`,
     )
     .eq('coach_id', coachId)
     .order('start_date', { nullsFirst: false })

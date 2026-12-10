@@ -14,6 +14,7 @@ import {
   type H2HData,
 } from './h2h'
 import type { Archive } from './archive'
+import { BIRTH, ageAt, bounds, formatAge, readPartial } from './partialDate'
 
 export interface RecFilters {
   team?: string
@@ -40,6 +41,11 @@ export interface GRecord {
   unit: string
   items: RecItem[]
   note?: string
+  /**
+   * Age records: people with a partial birth date whose possible age could
+   * beat the exact record (brief §3.7) — listed apart, never ranked.
+   */
+  pending?: RecItem[]
 }
 
 const kindOf = (m: HMatch) =>
@@ -275,27 +281,80 @@ export function computeGlobalRecords(a: Archive, f: RecFilters): GRecord[] {
       .map(goalItem),
   })
 
-  // Youngest / oldest to play and to score (date of birth only when recorded).
-  const ageItems = (list: { pid: string; m: HMatch }[], young: boolean) => {
+  // Youngest / oldest to play and to score. Ranked only from full birth
+  // dates (exact ages); people with a partial birth date who could beat the
+  // record are listed apart (brief §3.7).
+  const ageRecord = (list: { pid: string; m: HMatch }[], young: boolean) => {
     const best = new Map<string, { pid: string; m: HMatch; days: number }>()
+    const partial = new Map<
+      string,
+      { pid: string; m: HMatch; near: number; far: number }
+    >()
     for (const x of list) {
-      const dob = player(x.pid)?.date_of_birth
-      if (!dob) continue
-      const days = daysBetween(dob, x.m.match_date)
-      if (days <= 0) continue
-      const cur = best.get(x.pid)
-      if (!cur || (young ? days < cur.days : days > cur.days))
-        best.set(x.pid, { ...x, days })
+      const pd = readPartial(player(x.pid), BIRTH)
+      if (pd.precision === 'full' && pd.date) {
+        const days = daysBetween(pd.date, x.m.match_date)
+        if (days <= 0) continue
+        const cur = best.get(x.pid)
+        if (!cur || (young ? days < cur.days : days > cur.days))
+          best.set(x.pid, { ...x, days })
+        continue
+      }
+      const b = bounds(pd)
+      if (!b) continue
+      // Youngest possible = born on the latest possible day, and the reverse.
+      const near = daysBetween(young ? b[1] : b[0], x.m.match_date)
+      const far = daysBetween(young ? b[0] : b[1], x.m.match_date)
+      const cur = partial.get(x.pid)
+      if (!cur || (young ? near < cur.near : near > cur.near))
+        partial.set(x.pid, { ...x, near, far })
     }
-    return [...best.values()]
-      .sort((p, q) => (young ? p.days - q.days : q.days - p.days))
+    const exact = [...best.values()].sort((p, q) =>
+      young ? p.days - q.days : q.days - p.days,
+    )
+    const top = exact[0]?.days
+    const items = exact.slice(0, 20).map((x) => {
+      const a = ageAt(readPartial(player(x.pid), BIRTH), x.m.match_date)
+      return {
+        ...pBase(x.pid),
+        value: x.days,
+        display:
+          a?.kind === 'exact'
+            ? `${a.years} سنة و${a.months} شهر و${a.days} يوم`
+            : `${Math.floor(x.days / 365.25)} سنة`,
+        match: x.m,
+      }
+    })
+    const pending = [...partial.values()]
+      .filter((x) => top == null || (young ? x.near < top : x.near > top))
+      .sort((p, q) => (young ? p.near - q.near : q.near - p.near))
       .slice(0, 20)
       .map((x) => ({
         ...pBase(x.pid),
-        value: x.days,
-        display: `${Math.floor(x.days / 365.25)} سنة`,
+        value: x.near,
+        display: formatAge(
+          ageAt(readPartial(player(x.pid), BIRTH), x.m.match_date),
+        ),
         match: x.m,
       }))
+    return { items, pending }
+  }
+  const ageRec = (
+    id: string,
+    title: string,
+    list: { pid: string; m: HMatch }[],
+    young: boolean,
+  ) => {
+    const { items, pending } = ageRecord(list, young)
+    rec({
+      id,
+      group: AG,
+      title,
+      unit: '',
+      items,
+      pending,
+      note: 'الترتيب من تواريخ الميلاد الكاملة فقط (أعمار دقيقة).',
+    })
   }
   const played = parts.map((p) => ({
     pid: p.playerId,
@@ -306,34 +365,10 @@ export function computeGlobalRecords(a: Archive, f: RecFilters): GRecord[] {
     m: mById.get(g.match_id)!,
   }))
   const AG = 'الأعمار'
-  rec({
-    id: 'young-play',
-    group: AG,
-    title: 'أصغر لاعب مشاركة',
-    unit: '',
-    items: ageItems(played, true),
-  })
-  rec({
-    id: 'old-play',
-    group: AG,
-    title: 'أكبر لاعب مشاركة',
-    unit: '',
-    items: ageItems(played, false),
-  })
-  rec({
-    id: 'young-score',
-    group: AG,
-    title: 'أصغر هداف',
-    unit: '',
-    items: ageItems(scored, true),
-  })
-  rec({
-    id: 'old-score',
-    group: AG,
-    title: 'أكبر هداف',
-    unit: '',
-    items: ageItems(scored, false),
-  })
+  ageRec('young-play', 'أصغر لاعب مشاركة', played, true)
+  ageRec('old-play', 'أكبر لاعب مشاركة', played, false)
+  ageRec('young-score', 'أصغر هداف', scored, true)
+  ageRec('old-score', 'أكبر هداف', scored, false)
 
   // ---- coaches, referees, stadiums --------------------------------------
   const coachMatches: Acc = new Map()

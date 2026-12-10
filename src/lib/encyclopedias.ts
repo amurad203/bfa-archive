@@ -1,6 +1,7 @@
 // Encyclopedias computed from the whole archive (admin brief §13, §15, §16,
 // §17, §19, §22). Nothing is inferred beyond what the matches and records
 // document; each item links back to the match, player, team or edition.
+import { periodBound } from './partialDate'
 import { byDateAsc, goalsFor, isPlayed, resultFor } from './stats'
 import { parseStage } from './stage'
 import { isPlayerCard } from './cards'
@@ -784,14 +785,17 @@ export function interimCoaches(a: Archive, stints: StintRow[]) {
         .sort(byDateAsc)
       const coachOf = (m: HMatch) =>
         m.home_team_id === s.team_id ? m.home_coach : m.away_coach
+      // A partial start or end (year or month only) counts at its widest.
+      const startB = periodBound(s, 'start')
+      const endB = periodBound(s, 'end')
       const inSpell = teamMs.filter(
         (m) =>
           coachOf(m)?.id === s.coach_id &&
-          (!s.start_date || m.match_date >= s.start_date) &&
-          (!s.end_date || m.match_date <= s.end_date),
+          (!startB || m.match_date >= startB) &&
+          (!endB || m.match_date <= endB),
       )
-      const first = inSpell[0]?.match_date ?? s.start_date
-      const last = inSpell[inSpell.length - 1]?.match_date ?? s.end_date
+      const first = inSpell[0]?.match_date ?? startB
+      const last = inSpell[inSpell.length - 1]?.match_date ?? endB
       const before = [...teamMs]
         .reverse()
         .find(
