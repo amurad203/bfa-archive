@@ -1,13 +1,14 @@
 // CSV import with preview and validation (admin brief §27). Rows are checked
 // (required fields, dates, numbers, countries) and compared with existing
 // records by normalised name before anything is written; only the rows the
-// editor keeps are inserted. Excel files: save as "CSV UTF-8" first.
+// editor keeps are inserted. Accepts CSV (UTF-8) and Excel .xlsx files.
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { normalizeAr } from '@/lib/normalize'
 import { fetchAll } from '@/lib/stats'
 import { parseCsv } from '@/lib/csv'
+import { excelSerialToDate, readXlsx } from '@/lib/xlsx'
 import { Button, Card, EmptyState, Select } from '@/components/ui'
 
 interface FieldSpec {
@@ -126,9 +127,20 @@ export function ImportPage() {
       ),
   })
   const header = rows?.[0] ?? []
+  const [fileError, setFileError] = useState<string | null>(null)
   const onFile = async (file: File) => {
     setDone(null)
-    const r = parseCsv(await file.text())
+    setFileError(null)
+    let r: string[][]
+    try {
+      r = /\.xlsx$/i.test(file.name)
+        ? await readXlsx(await file.arrayBuffer())
+        : parseCsv(await file.text())
+    } catch (e) {
+      setFileError((e as Error).message)
+      setRows(null)
+      return
+    }
     setRows(r)
     setSkip(new Set())
     // Auto-map columns whose header matches a field name or label.
@@ -154,7 +166,9 @@ export function ImportPage() {
       const errors: string[] = []
       for (const f of spec.fields) {
         const col = map[f.name]
-        const raw = col == null ? '' : (r[col] ?? '').trim()
+        let raw = col == null ? '' : (r[col] ?? '').trim()
+        // Excel keeps dates as day numbers.
+        if (f.kind === 'date') raw = excelSerialToDate(raw) ?? raw
         if (!raw) {
           if (f.required) errors.push(`${f.label} مطلوب`)
           if (f.kind === 'list') values[f.name] = []
@@ -216,7 +230,7 @@ export function ImportPage() {
       <h1 className="text-xl font-bold text-zinc-800">استيراد البيانات</h1>
       <Card className="flex flex-col gap-3">
         <p className="text-xs text-ink-soft">
-          ملف CSV بترميز UTF-8 (من Excel: «حفظ باسم» ← CSV UTF-8). الصف الأول
+          ملف Excel (.xlsx، الورقة الأولى) أو CSV بترميز UTF-8. الصف الأول
           عناوين الأعمدة. تُفحص كل الصفوف وتُقارن بالسجلات الموجودة قبل أي حفظ،
           ولا يُستورد إلا الصف السليم غير المكرر.
         </p>
@@ -237,11 +251,12 @@ export function ImportPage() {
           </Select>
           <input
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
             className="text-sm"
           />
         </div>
+        {fileError && <p className="text-sm text-red-600">{fileError}</p>}
         {done != null && (
           <p className="text-sm text-emerald-700">تم استيراد {done} سجل.</p>
         )}
