@@ -61,6 +61,7 @@ function events(over: Partial<EventData> = {}): EventData {
     cardTotals: [],
     status: new Map(),
     players: new Map(),
+    incidents: [],
     ...over,
   }
 }
@@ -228,6 +229,20 @@ describe('appearances', () => {
         'm1|p1',
       ),
     ).toBe(false)
+  })
+  it('an injury to a named player counts as playing; other incidents do not', () => {
+    const inc = (kind: string) => ({
+      match_id: 'm1',
+      team_id: H,
+      player_id: 'p7',
+      kind,
+    })
+    expect(
+      buildParts(events({ incidents: [inc('injury')] })).get('m1|p7')?.role,
+    ).toBe('unknown')
+    expect(buildParts(events({ incidents: [inc('crowd')] })).has('m1|p7')).toBe(
+      false,
+    )
   })
   it('coming on as a substitute counts, with the substitute role', () => {
     const p = buildParts(

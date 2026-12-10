@@ -48,6 +48,7 @@ import {
 } from '@/lib/stage'
 import { AuditTimeline } from '@/components/AuditTimeline'
 import { ClaimsPanel, EventSources } from './SourcingPanels'
+import { IncidentsPanel } from './IncidentsPanel'
 import {
   Button,
   Card,
@@ -2118,6 +2119,20 @@ export function MatchForm() {
         </Card>
 
         {isEdit && id && <EventSources matchId={id} />}
+        {isEdit && id && (
+          <IncidentsPanel
+            matchId={id}
+            teams={[
+              { id: homeTeamId, name: homeTeamName },
+              { id: awayTeamId, name: awayTeamName },
+            ]}
+            playerOptions={playerOptions}
+            pickerIds={{
+              ...(homeTeamId ? { [homeTeamId]: pickerIds.home } : {}),
+              ...(awayTeamId ? { [awayTeamId]: pickerIds.away } : {}),
+            }}
+          />
+        )}
         {isEdit && id && <ClaimsPanel entityType="match" entityId={id} />}
 
         {isEdit && id && (

@@ -41,6 +41,7 @@ order (0001 → 0007).
 | 0020 | Sources and archive: `source_links.verification/image_path`, `data_claims` (conflicting accounts with an accepted version and reason), `media_items` + `media_links` (photo/press archive; items without cleared rights readable by editors only), `conflicting` data status, admin-only `merge_players()`. Additive. Undo: `supabase/0020_down.sql` (enum values stay) |
 | 0021 | Admin-only `merge_coaches()` and `merge_referees()` (same safeguards as `merge_players()`: all links moved, spellings kept as alternative names, audited); change history now covers `coaches`. No data changes. Undo: `supabase/0021_down.sql` |
 | 0022 | Change history for 18 more tables (goals, lineups, substitutions, officials, missed penalties, shootouts, sources and links, stadiums, competitions, editions, seasons, standings, coaching stints, affiliations, name history, ties, countries); `log_audit()` now skips updates that change only `updated_at`. `profiles` and drafts excluded. No data changes. Undo: `supabase/0022_down.sql` |
+| 0023 | `match_incidents`: injuries (with whether the player left the pitch), interruptions, crowd incidents and other events, recorded without a lineup; soft delete, audited. `merge_players()` now moves incidents and no longer fails for two records with the same name and no alternative spellings. Undo: `supabase/0023_down.sql` |
 
 ## Schema fixes applied on top of the spec
 

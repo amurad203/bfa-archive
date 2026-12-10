@@ -47,6 +47,7 @@ const archive = (over: Partial<Archive> = {}): Archive => ({
   cardTotals: [],
   status: new Map(),
   players: new Map(),
+  incidents: [],
   standings: [],
   editions: [],
   rules: [],

@@ -1,3 +1,8 @@
+import {
+  INCIDENT_KINDS,
+  incidentMinute,
+  useMatchIncidents,
+} from '@/lib/incidents'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
@@ -533,6 +538,7 @@ export function MatchDetail() {
         }
         matchId={m.id}
       />
+      <MatchIncidents matchId={m.id} />
       <EntityMedia type="match" id={m.id} />
 
       <H2HSummary
@@ -1101,6 +1107,54 @@ function H2HSummary({
 }
 
 /** Sources per event and conflicting accounts (brief §25). */
+function MatchIncidents({ matchId }: { matchId: string }) {
+  const q = useMatchIncidents(matchId)
+  if (!q.data?.length) return null
+  return (
+    <Card>
+      <h2 className="mb-2 font-bold text-zinc-700">الإصابات والأحداث الأخرى</h2>
+      <ul className="flex flex-col gap-1.5 text-sm">
+        {q.data.map((i) => (
+          <li key={i.id} className="flex flex-wrap items-baseline gap-2">
+            <span className="w-12 shrink-0 text-xs text-ink-soft">
+              {incidentMinute(i) && (
+                <span className="ltr-nums">{incidentMinute(i)}</span>
+              )}
+            </span>
+            <span className="rounded bg-ground px-1.5 text-xs">
+              {INCIDENT_KINDS[i.kind] ?? i.kind}
+            </span>
+            <span className="flex-1">
+              {i.player && (
+                <Link
+                  to={`/players/${i.player.id}`}
+                  className="font-medium hover:text-brand-700"
+                >
+                  {i.player.name_ar}
+                </Link>
+              )}
+              {i.team && (
+                <span className="text-ink-soft"> ({i.team.name_ar})</span>
+              )}
+              {i.left_pitch === true && ' — غادر الملعب'}
+              {i.left_pitch === false && ' — واصل اللعب'}
+              {i.description && (
+                <span className="text-ink-soft"> — {i.description}</span>
+              )}
+              {i.source && (
+                <span className="text-xs text-ink-soft">
+                  {' '}
+                  · المصدر: {i.source.title}
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 function MatchSourcing({
   eventIds,
   labels,

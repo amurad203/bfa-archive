@@ -48,6 +48,8 @@ without a lineup (brief §35):
   opposite of the team credited with the goal)
 - ✅ an assist, except on an own goal
 - ✅ a card received while on the pitch (a card on the bench does not count)
+- ✅ an injury recorded for a named player (other incidents, such as crowd
+  incidents, are not evidence)
 - going off as a substitute
 
 ✅ However much evidence there is, one player in one match is **one**

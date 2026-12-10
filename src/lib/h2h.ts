@@ -122,6 +122,14 @@ export interface EventData {
   /** `${matchId}|${dataType}` → status (lineup rows add `|${teamId}`). */
   status: Map<string, string>
   players: Map<string, HPlayer>
+  /** Injuries and other incidents (migration 0023). */
+  incidents: HIncident[]
+}
+export interface HIncident {
+  match_id: string
+  team_id: string | null
+  player_id: string | null
+  kind: string
 }
 export interface H2HData extends EventData {
   a: string
@@ -176,66 +184,86 @@ async function fetchEventRows(ids: string[] | 'all') {
   // With 'all', every player is needed anyway — start that read now.
   const allPlayers =
     ids === 'all' ? fetchIn<HPlayer>('players', PLAYER_COLS, 'id', 'all') : null
-  const [apps, goals, subs, missed, kicks, officials, cardData, statusRows] =
-    await Promise.all([
-      fetchIn<HApp>(
-        'appearances',
-        'match_id, team_id, player_id, is_starter, is_captain, participation, position, shirt_number, minute_in, minute_out, minutes_played',
-        'match_id',
-        ids,
-        live,
-      ),
-      fetchIn<HGoal>(
-        'goals',
-        'id, match_id, team_id, scorer_player_id, assist_player_id, minute, stoppage_minute, is_penalty, is_own_goal, goal_type, decisive, period',
-        'match_id',
-        ids,
-        live,
-      ),
-      fetchIn<HSub>(
-        'substitutions',
-        'match_id, team_id, minute, player_in_id, player_out_id',
-        'match_id',
-        ids,
-        live,
-      ),
-      fetchIn<HMissed>(
-        'missed_penalties',
-        'match_id, team_id, player_id, minute, stoppage_minute, outcome',
-        'match_id',
-        ids,
-      ),
-      fetchIn<HKick>(
-        'shootout_kicks',
-        'match_id, team_id, player_id, kick_order, scored',
-        'match_id',
-        ids,
-      ),
-      fetchIn<HOfficial>(
-        'match_officials',
-        'match_id, role, referee:referee_id(id, name_ar, photo_url)',
-        'match_id',
-        ids,
-      ),
-      loadCards(ids),
-      fetchIn<{
-        match_id: string
-        data_type: string
-        team_id: string | null
-        status: string
-      }>(
-        'match_data_status',
-        'match_id, data_type, team_id, status',
-        'match_id',
-        ids,
-      ).catch(() => []),
-    ])
+  const [
+    apps,
+    goals,
+    subs,
+    missed,
+    kicks,
+    officials,
+    cardData,
+    statusRows,
+    incidents,
+  ] = await Promise.all([
+    fetchIn<HApp>(
+      'appearances',
+      'match_id, team_id, player_id, is_starter, is_captain, participation, position, shirt_number, minute_in, minute_out, minutes_played',
+      'match_id',
+      ids,
+      live,
+    ),
+    fetchIn<HGoal>(
+      'goals',
+      'id, match_id, team_id, scorer_player_id, assist_player_id, minute, stoppage_minute, is_penalty, is_own_goal, goal_type, decisive, period',
+      'match_id',
+      ids,
+      live,
+    ),
+    fetchIn<HSub>(
+      'substitutions',
+      'match_id, team_id, minute, player_in_id, player_out_id',
+      'match_id',
+      ids,
+      live,
+    ),
+    fetchIn<HMissed>(
+      'missed_penalties',
+      'match_id, team_id, player_id, minute, stoppage_minute, outcome',
+      'match_id',
+      ids,
+    ),
+    fetchIn<HKick>(
+      'shootout_kicks',
+      'match_id, team_id, player_id, kick_order, scored',
+      'match_id',
+      ids,
+    ),
+    fetchIn<HOfficial>(
+      'match_officials',
+      'match_id, role, referee:referee_id(id, name_ar, photo_url)',
+      'match_id',
+      ids,
+    ),
+    loadCards(ids),
+    fetchIn<{
+      match_id: string
+      data_type: string
+      team_id: string | null
+      status: string
+    }>(
+      'match_data_status',
+      'match_id, data_type, team_id, status',
+      'match_id',
+      ids,
+    ).catch(() => []),
+    // Absent before migration 0023.
+    fetchIn<HIncident>(
+      'match_incidents',
+      'match_id, team_id, player_id, kind',
+      'match_id',
+      ids,
+      live,
+    ).catch(() => [] as HIncident[]),
+  ])
   const players = await (allPlayers ??
     fetchIn<HPlayer>(
       'players',
       PLAYER_COLS,
       'id',
-      playerIds(apps, goals, subs, missed, kicks, cardData.cards),
+      playerIds(apps, goals, subs, missed, kicks, [
+        ...cardData.cards,
+        ...incidents,
+      ]),
     ))
   return {
     apps,
@@ -247,6 +275,7 @@ async function fetchEventRows(ids: string[] | 'all') {
     cardData,
     statusRows,
     players,
+    incidents,
   }
 }
 
@@ -292,6 +321,7 @@ export function assembleEvents(
     cardTotals: [],
     status: new Map(),
     players: new Map(),
+    incidents: [],
   }
   if (!rows) return empty
   const ids = new Set(matches.map((m) => m.id))
@@ -308,6 +338,7 @@ export function assembleEvents(
     totals: keep(rows.cardData.totals),
   }
   const statusRows = keep(rows.statusRows)
+  const incidents = keep(rows.incidents)
   const players = rows.players
   return {
     ...empty,
@@ -326,6 +357,7 @@ export function assembleEvents(
       ]),
     ),
     players: new Map(players.map((p) => [p.id, p])),
+    incidents,
   }
 }
 
@@ -394,6 +426,10 @@ export function buildParts(d: EventData): Map<string, Part> {
       (c.person_role === 'on_pitch' || c.person_role === 'substituted_off')
     )
       add(c.match_id, c.player_id, c.team_id, 'unknown')
+  // An injury on the pitch shows the player took part.
+  for (const i of d.incidents ?? [])
+    if (i.kind === 'injury' && i.player_id && i.team_id)
+      add(i.match_id, i.player_id, i.team_id, 'unknown')
   return out
 }
 
