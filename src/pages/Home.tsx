@@ -248,7 +248,15 @@ export function Home() {
         </section>
         {/* Completeness */}
         <section className="rounded-2xl border border-line bg-white p-4">
-          <h2 className="mb-3 font-bold text-ink">اكتمال الأرشيف</h2>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-bold text-ink">اكتمال الأرشيف</h2>
+            <Link
+              to="/completeness"
+              className="text-xs font-medium text-brand-700 hover:underline"
+            >
+              التفاصيل ←
+            </Link>
+          </div>
           {!coverage ? (
             <p className="text-xs text-ink-soft">جارٍ الحساب…</p>
           ) : (

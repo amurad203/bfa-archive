@@ -13,6 +13,7 @@ import { HeadToHead } from '@/pages/public/HeadToHead'
 import { CompareHub } from '@/pages/public/CompareHub'
 import { OnThisDayPage } from '@/pages/public/OnThisDay'
 import { MediaArchivePage } from '@/pages/public/MediaArchive'
+import { CompletenessPage } from '@/pages/public/Completeness'
 import { AdvancedSearchPage } from '@/pages/public/AdvancedSearch'
 import {
   AllTimeTablePage,
@@ -117,6 +118,7 @@ export default function App() {
             <Route path="compare" element={<CompareHub />} />
             <Route path="on-this-day" element={<OnThisDayPage />} />
             <Route path="archive" element={<MediaArchivePage />} />
+            <Route path="completeness" element={<CompletenessPage />} />
             <Route path="search/advanced" element={<AdvancedSearchPage />} />
             <Route path="encyclopedia" element={<EncyclopediaHub />} />
             <Route
