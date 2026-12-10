@@ -114,6 +114,26 @@ Minutes are **never assumed** (brief §36):
 - ✅ **Points deductions** recorded on the final table apply in both views, with
   their reason. Official points are shown alongside the computed points.
 
+## Groups and supplementary results
+
+- ✅ A group table counts archive matches and supplementary results together
+  (a supplementary result completes a group, a matrix or a bracket, e.g. a
+  match between two foreign clubs). Supplementary results never count in the
+  Bahraini archive's statistics, records, head-to-heads, player, coach or
+  referee figures, or "on this day"; they live in their own table.
+- ✅ Points follow the edition's recorded system; ties are broken in the
+  edition's recorded order (head-to-head, goal difference, goal ratio, goals
+  scored, wins). Without a recorded order, goal difference then goals scored
+  is used and the page says it is a default. Teams still level share a place.
+- ✅ A result with an unknown score never counts and shows as "؟", never 0–0.
+- ✅ "Complete the group" suggests only the pairings missing for the group's
+  format (once, or home and away) and can be edited before saving.
+- The official table from the sources is kept beside the computed one; a
+  difference is shown with its documented reason, and no result is invented
+  to make them match.
+- ✅ A knockout tie joins its legs; the team through is the one the record
+  names, or the one the aggregate or a shootout decides — otherwise none.
+
 ## Rules recorded per season
 
 When rules are recorded for a competition season (golden or silver goal, away

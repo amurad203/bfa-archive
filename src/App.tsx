@@ -75,6 +75,7 @@ import { QualityAdmin } from '@/pages/admin/QualityAdmin'
 import { ImportPage } from '@/pages/admin/ImportPage'
 import { BackupPage } from '@/pages/admin/BackupPage'
 import { BulkMatches } from '@/pages/admin/BulkMatches'
+import { EditionGroupsAdmin } from '@/pages/admin/EditionGroupsAdmin'
 import { ManualRecordsAdmin } from '@/pages/admin/ManualRecordsAdmin'
 import {
   PlayersList,
@@ -193,6 +194,10 @@ export default function App() {
               <Route path="matches" element={<MatchesList />} />
               <Route path="matches/new" element={<MatchForm />} />
               <Route path="matches/bulk" element={<BulkMatches />} />
+              <Route
+                path="editions/:csId/groups"
+                element={<EditionGroupsAdmin />}
+              />
               <Route path="matches/:id/edit" element={<MatchEditPage />} />
               <Route path="players" element={<PlayersList />} />
               <Route path="players/new" element={<PlayerForm />} />

@@ -2,6 +2,7 @@
 // format, the rules in force that season, and the final table with promotion
 // and relegation. Shown under the competition's edit form.
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useSeasons, useTeams } from '@/lib/refData'
@@ -83,6 +84,12 @@ export function EditionsEditor({ competitionId }: { competitionId: string }) {
             </button>
             {open === e.id && (
               <div className="flex flex-col gap-4 border-t border-line p-3">
+                <Link
+                  to={`/admin/editions/${e.id}/groups`}
+                  className="self-start rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-700 hover:underline"
+                >
+                  المجموعات والنتائج التكميلية وشجرة البطولة ←
+                </Link>
                 <EditionBasics
                   edition={e}
                   onSaved={() => qc.invalidateQueries({ queryKey: key })}

@@ -1,6 +1,9 @@
 // Tournaments: competitions index, a competition's history across editions,
 // and one edition (competition season) with matches by stage, tables,
 // scorers, team squads and edition statistics.
+import { BracketTab, EditionGroupsTab } from '@/components/EditionGroupsPublic'
+import { knockoutGames, useEditionGroups } from '@/lib/editionGroups'
+import { buildBracket } from '@/lib/bracket'
 import { CompetitionRecordsTab, EditionInfoTab } from './competitionTabs'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -637,6 +640,7 @@ interface EdApp {
 
 export function CompetitionSeasonDetail() {
   const { id } = useParams()
+  const editionGroups = useEditionGroups(id)
   const { data, isLoading } = useQuery({
     queryKey: ['edition', id],
     queryFn: async () => {
@@ -695,6 +699,9 @@ export function CompetitionSeasonDetail() {
   const { cs, matches } = data
   const stages = groupByStage(matches)
   const tables = tablesFor(matches, cs.competition?.competition_type)
+  const ed = editionGroups.data
+  const hasGroups = (ed?.groups.length ?? 0) > 0
+  const hasBracket = ed ? buildBracket(knockoutGames(ed)).length > 0 : false
   const h = honours(cs, matches)
   const played = matches.filter(isPlayed)
   const goals = played.reduce((n, m) => n + m.home_score! + m.away_score!, 0)
@@ -787,7 +794,26 @@ export function CompetitionSeasonDetail() {
                 </div>
               ),
             },
-            ...(tables.length > 0
+            ...(hasGroups
+              ? [
+                  {
+                    id: 'groups',
+                    label: 'المجموعات',
+                    render: () => <EditionGroupsTab d={ed!} />,
+                  },
+                ]
+              : []),
+            ...(hasBracket
+              ? [
+                  {
+                    id: 'bracket',
+                    label: 'شجرة البطولة',
+                    render: () => <BracketTab d={ed!} />,
+                  },
+                ]
+              : []),
+            // Recorded groups replace the tables worked out from stage text.
+            ...(tables.length > 0 && !hasGroups
               ? [
                   {
                     id: 'table',
