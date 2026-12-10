@@ -145,8 +145,8 @@ function Duplicates() {
     null,
   )
   const preview = useQuery({
-    queryKey: ['merge-preview', merging],
-    enabled: !!merging && type === 'players',
+    queryKey: ['merge-preview', type, merging],
+    enabled: !!merging,
     queryFn: async () => {
       const count = async (table: string, col: string, id: string) =>
         (
@@ -155,17 +155,38 @@ function Duplicates() {
             .select('id', { count: 'exact', head: true })
             .eq(col, id)
         ).count ?? 0
-      const one = async (id: string) => ({
-        apps: await count('appearances', 'player_id', id),
-        goals: await count('goals', 'scorer_player_id', id),
-        cards: await count('match_cards', 'player_id', id),
-      })
-      return { keep: await one(merging!.keep), drop: await one(merging!.drop) }
+      const id = merging!.drop
+      if (type === 'players')
+        return [
+          [await count('appearances', 'player_id', id), 'مشاركة'],
+          [await count('goals', 'scorer_player_id', id), 'هدف'],
+          [await count('match_cards', 'player_id', id), 'بطاقة'],
+        ] as [number, string][]
+      if (type === 'coaches')
+        return [
+          [
+            (await count('matches', 'home_coach_id', id)) +
+              (await count('matches', 'away_coach_id', id)),
+            'مباراة',
+          ],
+          [await count('coaching_stints', 'coach_id', id), 'فترة تدريب'],
+          [await count('match_cards', 'coach_id', id), 'بطاقة'],
+        ] as [number, string][]
+      return [
+        [await count('match_officials', 'referee_id', id), 'مباراة'],
+        [await count('individual_awards', 'referee_id', id), 'جائزة'],
+      ] as [number, string][]
     },
   })
   const merge = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.rpc('merge_players', {
+      const fn =
+        type === 'players'
+          ? 'merge_players'
+          : type === 'coaches'
+            ? 'merge_coaches'
+            : 'merge_referees'
+      const { error } = await supabase.rpc(fn, {
         keep_id: merging!.keep,
         drop_id: merging!.drop,
       })
@@ -185,7 +206,10 @@ function Duplicates() {
       <div className="flex items-center gap-2">
         <Select
           value={type}
-          onChange={(e) => setType(e.target.value as typeof type)}
+          onChange={(e) => {
+            setType(e.target.value as typeof type)
+            setMerging(null)
+          }}
           className="sm:w-48"
         >
           <option value="players">اللاعبون</option>
@@ -222,7 +246,7 @@ function Duplicates() {
                 {p.b.name_ar}
               </Link>
               <span className="text-xs text-ink-soft">{p.reason}</span>
-              {type === 'players' && role === 'admin' && (
+              {role === 'admin' && (
                 <span className="ms-auto flex gap-1">
                   <Button
                     type="button"
@@ -244,12 +268,6 @@ function Duplicates() {
           ))}
         </ul>
       )}
-      {type !== 'players' && (
-        <p className="text-xs text-ink-soft">
-          الدمج الآمن متاح حاليًا للاعبين؛ للمدربين والحكام عدّل السجل المكرر
-          يدويًا.
-        </p>
-      )}
       {merging && (
         <Card className="flex flex-col gap-2 border-amber-300 bg-amber-50/40">
           <p className="text-sm font-bold text-ink">
@@ -258,9 +276,11 @@ function Duplicates() {
           {preview.data ? (
             <p className="text-xs text-ink">
               سيُنقل إلى «{name(merging.keep)}»:{' '}
-              <span className="ltr-nums">{preview.data.drop.apps}</span> مشاركة،{' '}
-              <span className="ltr-nums">{preview.data.drop.goals}</span> هدف،{' '}
-              <span className="ltr-nums">{preview.data.drop.cards}</span> بطاقة،
+              {preview.data.map(([n, label]) => (
+                <span key={label}>
+                  <span className="ltr-nums">{n}</span> {label}،{' '}
+                </span>
+              ))}
               وكل الارتباطات الأخرى. يبقى اسم المكرر تهجئةً بديلة، ثم يُحذف
               السجل المكرر. العملية مسجلة في سجل التعديلات ولا يمكن التراجع عنها
               تلقائيًا.

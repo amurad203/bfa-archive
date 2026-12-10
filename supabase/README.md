@@ -39,6 +39,7 @@ order (0001 → 0007).
 | 0018 | Phase 2 profile fields: players (birthplace, death date, alt names, other positions, status), coaches (+ link to player page), referees (career and international years), stadiums (former names, photo, status, location), competitions (former names, founded year, tier), `standings.movement`; new `individual_awards` and `stadium_capacities`. Additive only. Undo: `supabase/0018_down.sql` |
 | 0019 | Admin-designated records: `rivalries` (derbies), `families` + `family_members`, `teams.status/dissolved_year/revived_year`, `team_lineage` (merger/split/rename/revival; records combined only when flagged). Additive only. Undo: `supabase/0019_down.sql` |
 | 0020 | Sources and archive: `source_links.verification/image_path`, `data_claims` (conflicting accounts with an accepted version and reason), `media_items` + `media_links` (photo/press archive; items without cleared rights readable by editors only), `conflicting` data status, admin-only `merge_players()`. Additive. Undo: `supabase/0020_down.sql` (enum values stay) |
+| 0021 | Admin-only `merge_coaches()` and `merge_referees()` (same safeguards as `merge_players()`: all links moved, spellings kept as alternative names, audited); change history now covers `coaches`. No data changes. Undo: `supabase/0021_down.sql` |
 
 ## Schema fixes applied on top of the spec
 
