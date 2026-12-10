@@ -82,7 +82,9 @@ export function onThisDay(a: Archive, people: Person[], md: string): DayItem[] {
   const label = (m: HMatch) =>
     `${m.cs?.competition?.name_ar ?? 'مباراة ودية'}${m.cs?.season ? ` ${m.cs.season.label}` : ''}`
   for (const m of today) {
-    const score = isPlayed(m) ? `${m.home_score}\u200F–\u200F${m.away_score}` : 'دون نتيجة'
+    const score = isPlayed(m)
+      ? `${m.home_score}\u200F–\u200F${m.away_score}`
+      : 'دون نتيجة'
     items.push({
       key: `m${m.id}`,
       year: year(m.match_date),

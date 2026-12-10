@@ -34,7 +34,27 @@ async function searchTable<T extends Record<string, unknown>>(
     .ilike('name_ar_normalized', `%${term}%`)
     .limit(50)
   if (error) return []
-  return (data ?? []) as unknown as T[]
+  const rows = (data ?? []) as unknown as T[]
+  // Alternative names / spellings (players, coaches, referees; brief §12).
+  if (['players', 'coaches', 'referees'].includes(table)) {
+    const alt = await supabase
+      .from(table)
+      .select(`${cols}, alt_names`)
+      .neq('alt_names', '{}')
+      .limit(1000)
+    if (!alt.error) {
+      const seen = new Set(rows.map((r) => r.id))
+      for (const r of (alt.data ?? []) as unknown as (T & {
+        alt_names: string[]
+      })[])
+        if (
+          !seen.has(r.id) &&
+          r.alt_names.some((n) => normalizeAr(n).includes(term))
+        )
+          rows.push(r)
+    }
+  }
+  return rows
 }
 
 // Fixed set of tab labels — sub-groups (بحريني / أجنبي) roll up to the parent
@@ -227,7 +247,15 @@ export function SearchPage() {
     <div className="flex flex-col gap-5">
       {/* Hero band */}
       <section className="rounded-2xl border border-line bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-        <p className="text-xs font-medium text-ink-soft">نتائج البحث عن</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-medium text-ink-soft">نتائج البحث عن</p>
+          <Link
+            to="/search/advanced"
+            className="text-xs font-medium text-brand-700 hover:underline"
+          >
+            البحث الإحصائي المتقدم ←
+          </Link>
+        </div>
         <h1 className="ltr-nums mt-1 text-2xl font-extrabold text-ink">
           «{q || '…'}»
         </h1>
