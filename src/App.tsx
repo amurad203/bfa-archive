@@ -11,6 +11,7 @@ import { PlayerCompare } from '@/pages/public/PlayerCompare'
 import { CoachCompare } from '@/pages/public/CoachCompare'
 import { HeadToHead } from '@/pages/public/HeadToHead'
 import { CompareHub } from '@/pages/public/CompareHub'
+import { OnThisDayPage } from '@/pages/public/OnThisDay'
 import {
   AllTimeTablePage,
   EncyclopediaHub,
@@ -111,6 +112,7 @@ export default function App() {
             <Route path="external" element={<ExternalPage />} />
             <Route path="head-to-head" element={<HeadToHead />} />
             <Route path="compare" element={<CompareHub />} />
+            <Route path="on-this-day" element={<OnThisDayPage />} />
             <Route path="encyclopedia" element={<EncyclopediaHub />} />
             <Route
               path="encyclopedia/records"
