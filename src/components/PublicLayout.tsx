@@ -47,6 +47,7 @@ const nav = [
   { to: '/records', label: 'الأرقام القياسية' },
   { to: '/encyclopedia', label: 'الموسوعة' },
   { to: '/on-this-day', label: 'في مثل هذا اليوم' },
+  { to: '/archive', label: 'الأرشيف المصور' },
 ]
 
 export function PublicLayout() {

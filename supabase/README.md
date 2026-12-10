@@ -38,6 +38,7 @@ order (0001 → 0007).
 | 0017 | Golden/silver goals, decision method, end minute, 90-min score; `match_cards` + `match_card_totals` (cards without lineups); `match_data_status`; `competition_rules`; `appearances.participation`; `save_match` keeps child ids. Undo: `supabase/0017_down.sql`. Tested with `supabase/local-test/` |
 | 0018 | Phase 2 profile fields: players (birthplace, death date, alt names, other positions, status), coaches (+ link to player page), referees (career and international years), stadiums (former names, photo, status, location), competitions (former names, founded year, tier), `standings.movement`; new `individual_awards` and `stadium_capacities`. Additive only. Undo: `supabase/0018_down.sql` |
 | 0019 | Admin-designated records: `rivalries` (derbies), `families` + `family_members`, `teams.status/dissolved_year/revived_year`, `team_lineage` (merger/split/rename/revival; records combined only when flagged). Additive only. Undo: `supabase/0019_down.sql` |
+| 0020 | Sources and archive: `source_links.verification/image_path`, `data_claims` (conflicting accounts with an accepted version and reason), `media_items` + `media_links` (photo/press archive; items without cleared rights readable by editors only), `conflicting` data status, admin-only `merge_players()`. Additive. Undo: `supabase/0020_down.sql` (enum values stay) |
 
 ## Schema fixes applied on top of the spec
 

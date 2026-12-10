@@ -12,6 +12,7 @@ import { CoachCompare } from '@/pages/public/CoachCompare'
 import { HeadToHead } from '@/pages/public/HeadToHead'
 import { CompareHub } from '@/pages/public/CompareHub'
 import { OnThisDayPage } from '@/pages/public/OnThisDay'
+import { MediaArchivePage } from '@/pages/public/MediaArchive'
 import { AdvancedSearchPage } from '@/pages/public/AdvancedSearch'
 import {
   AllTimeTablePage,
@@ -68,6 +69,7 @@ import { ReviewQueue } from '@/pages/admin/ReviewQueue'
 import { ExportPage } from '@/pages/admin/ExportPage'
 import { RankingsAdmin } from '@/pages/admin/RankingsAdmin'
 import { HeritageAdmin } from '@/pages/admin/HeritageAdmin'
+import { MediaAdmin } from '@/pages/admin/MediaAdmin'
 import {
   PlayersList,
   PlayerForm,
@@ -114,6 +116,7 @@ export default function App() {
             <Route path="head-to-head" element={<HeadToHead />} />
             <Route path="compare" element={<CompareHub />} />
             <Route path="on-this-day" element={<OnThisDayPage />} />
+            <Route path="archive" element={<MediaArchivePage />} />
             <Route path="search/advanced" element={<AdvancedSearchPage />} />
             <Route path="encyclopedia" element={<EncyclopediaHub />} />
             <Route
@@ -210,6 +213,7 @@ export default function App() {
               <Route path="review" element={<ReviewQueue />} />
               <Route path="rankings" element={<RankingsAdmin />} />
               <Route path="heritage" element={<HeritageAdmin />} />
+              <Route path="media" element={<MediaAdmin />} />
               <Route path="export" element={<ExportPage />} />
             </Route>
           </Route>

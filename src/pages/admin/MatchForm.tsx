@@ -47,6 +47,7 @@ import {
   type StageType,
 } from '@/lib/stage'
 import { AuditTimeline } from '@/components/AuditTimeline'
+import { ClaimsPanel, EventSources } from './SourcingPanels'
 import {
   Button,
   Card,
@@ -1955,6 +1956,9 @@ export function MatchForm() {
             </div>
           )}
         </Card>
+
+        {isEdit && id && <EventSources matchId={id} />}
+        {isEdit && id && <ClaimsPanel entityType="match" entityId={id} />}
 
         {isEdit && id && (
           <Card>

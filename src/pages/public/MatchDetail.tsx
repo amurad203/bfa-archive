@@ -7,6 +7,8 @@ import { Score } from '@/components/Score'
 import { Crest } from '@/components/Crest'
 import { EditLinkSolid } from '@/components/EditLink'
 import { officialRoleLabel } from '@/lib/labels'
+import { VERIFICATION, useClaims, useEventSources } from '@/lib/sourcing'
+import { EntityMedia } from './MediaArchive'
 import { CARD_SELECT, type CardRecord } from '@/lib/cards'
 import { DECISION_METHODS, LINEUP_STATUS_OPTIONS } from '@/lib/matchEvents'
 
@@ -506,6 +508,32 @@ export function MatchDetail() {
           )}
         </Card>
       )}
+
+      <MatchSourcing
+        eventIds={[
+          ...data.goals.map((g: any) => g.id),
+          ...data.cards.map((c: any) => c.id),
+          ...data.subs.map((x: any) => x.id),
+        ]}
+        labels={
+          new Map<string, string>([
+            ...data.goals.map((g: any): [string, string] => [
+              g.id,
+              `هدف ${g.scorer?.name_ar ?? 'غير معروف'}${g.minute != null ? ` ${g.minute}'` : ''}`,
+            ]),
+            ...data.cards.map((c: any): [string, string] => [
+              c.id,
+              `بطاقة ${(c.player ?? c.coach)?.name_ar ?? 'غير معروف'}${c.minute != null ? ` ${c.minute}'` : ''}`,
+            ]),
+            ...data.subs.map((x: any): [string, string] => [
+              x.id,
+              `تبديل${x.minute != null ? ` ${x.minute}'` : ''}`,
+            ]),
+          ])
+        }
+        matchId={m.id}
+      />
+      <EntityMedia type="match" id={m.id} />
 
       <H2HSummary
         matchId={m.id}
@@ -1068,6 +1096,79 @@ function H2HSummary({
         <span className="ltr-nums font-bold">{d}</span> تعادل · {away.name}{' '}
         <span className="ltr-nums font-bold">{aw}</span> فوز
       </p>
+    </Card>
+  )
+}
+
+/** Sources per event and conflicting accounts (brief §25). */
+function MatchSourcing({
+  eventIds,
+  labels,
+  matchId,
+}: {
+  eventIds: string[]
+  labels: Map<string, string>
+  matchId: string
+}) {
+  const ev = useEventSources(eventIds)
+  const claims = useClaims('match', matchId)
+  const sourced = [...(ev.data?.entries() ?? [])]
+  const byField = new Map<string, any[]>()
+  for (const c of claims.data ?? [])
+    byField.set(c.field, [...(byField.get(c.field) ?? []), c])
+  if (sourced.length === 0 && byField.size === 0) return null
+  return (
+    <Card className="flex flex-col gap-3">
+      {sourced.length > 0 && (
+        <div>
+          <h2 className="mb-2 font-bold text-zinc-700">مصادر الأحداث</h2>
+          <ul className="flex flex-col gap-1 text-sm">
+            {sourced.map(([id, links]) => (
+              <li key={id}>
+                <span className="font-medium text-ink">{labels.get(id)}</span>
+                <span className="text-xs text-ink-soft">
+                  {' — '}
+                  {links
+                    .map(
+                      (l: any) =>
+                        `${l.source?.title ?? ''}${l.page_or_timestamp ? ` (ص ${l.page_or_timestamp})` : ''}${l.verification ? ` · ${VERIFICATION.find((v) => v.value === l.verification)?.label ?? ''}` : ''}`,
+                    )
+                    .join('، ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {byField.size > 0 && (
+        <div>
+          <h2 className="mb-2 font-bold text-zinc-700">روايات المصادر</h2>
+          {[...byField.entries()].map(([field, list]) => (
+            <div key={field} className="mb-2">
+              <p className="text-xs font-bold text-ink">{field}</p>
+              <ul className="flex flex-col gap-0.5 text-sm">
+                {list.map((c: any) => (
+                  <li
+                    key={c.id}
+                    className={
+                      c.is_accepted ? 'text-emerald-800' : 'text-ink-soft'
+                    }
+                  >
+                    {c.is_accepted ? '✓ ' : '• '}
+                    {c.claim} — {c.source?.title ?? 'دون مصدر'}
+                    {c.is_accepted && c.acceptance_reason && (
+                      <span className="text-xs">
+                        {' '}
+                        (معتمدة: {c.acceptance_reason})
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
     </Card>
   )
 }
