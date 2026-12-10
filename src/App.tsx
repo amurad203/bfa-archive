@@ -71,6 +71,7 @@ import { ExportPage } from '@/pages/admin/ExportPage'
 import { RankingsAdmin } from '@/pages/admin/RankingsAdmin'
 import { HeritageAdmin } from '@/pages/admin/HeritageAdmin'
 import { MediaAdmin } from '@/pages/admin/MediaAdmin'
+import { QualityAdmin } from '@/pages/admin/QualityAdmin'
 import {
   PlayersList,
   PlayerForm,
@@ -216,6 +217,7 @@ export default function App() {
               <Route path="rankings" element={<RankingsAdmin />} />
               <Route path="heritage" element={<HeritageAdmin />} />
               <Route path="media" element={<MediaAdmin />} />
+              <Route path="quality" element={<QualityAdmin />} />
               <Route path="export" element={<ExportPage />} />
             </Route>
           </Route>
