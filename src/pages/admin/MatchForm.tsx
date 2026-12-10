@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import {
   useCoaches,
@@ -391,6 +391,99 @@ export function MatchForm() {
     }),
     [lineup],
   )
+  // Picker order for events (brief §35.3): the match lineup first, then the
+  // team's documented players in the same season, then everyone.
+  const squad = useQuery({
+    queryKey: ['season-squad', seasonId, homeTeamId, awayTeamId],
+    enabled: !!seasonId && (!!homeTeamId || !!awayTeamId),
+    queryFn: async () => {
+      const teams = [homeTeamId, awayTeamId].filter(Boolean) as string[]
+      const { data: ms } = await supabase
+        .from('matches')
+        .select('id')
+        .eq('season_id', seasonId)
+        .is('deleted_at', null)
+        .or(
+          `home_team_id.in.(${teams.join(',')}),away_team_id.in.(${teams.join(',')})`,
+        )
+      const ids = (ms ?? []).map((m: { id: string }) => m.id)
+      if (ids.length === 0)
+        return { home: [] as string[], away: [] as string[] }
+      const [apps, scorers] = await Promise.all([
+        supabase
+          .from('appearances')
+          .select('player_id, team_id')
+          .in('match_id', ids)
+          .in('team_id', teams)
+          .is('deleted_at', null),
+        supabase
+          .from('goals')
+          .select('scorer_player_id, team_id')
+          .in('match_id', ids)
+          .in('team_id', teams)
+          .eq('is_own_goal', false)
+          .is('deleted_at', null),
+      ])
+      const of = (t: string | null) =>
+        t
+          ? [
+              ...new Set([
+                ...(
+                  (apps.data ?? []) as { player_id: string; team_id: string }[]
+                )
+                  .filter((x) => x.team_id === t)
+                  .map((x) => x.player_id),
+                ...(
+                  (scorers.data ?? []) as {
+                    scorer_player_id: string | null
+                    team_id: string
+                  }[]
+                )
+                  .filter((x) => x.team_id === t && x.scorer_player_id)
+                  .map((x) => x.scorer_player_id!),
+              ]),
+            ]
+          : []
+      return { home: of(homeTeamId), away: of(awayTeamId) }
+    },
+  })
+  const pickerIds = useMemo(
+    () => ({
+      home: [...new Set([...lineupIds.home, ...(squad.data?.home ?? [])])],
+      away: [...new Set([...lineupIds.away, ...(squad.data?.away ?? [])])],
+    }),
+    [lineupIds, squad.data],
+  )
+  // Rules recorded for this competition season (brief §34.7) — used only for
+  // review warnings, never to block saving.
+  const rules = useQuery({
+    queryKey: ['form-rules', competitionId, seasonId],
+    enabled: !!competitionId && !!seasonId,
+    queryFn: async () => {
+      const { data: cs } = await supabase
+        .from('competition_seasons')
+        .select('id')
+        .eq('competition_id', competitionId!)
+        .eq('season_id', seasonId)
+        .maybeSingle()
+      if (!cs) return null
+      const { data } = await supabase
+        .from('competition_rules')
+        .select(
+          'golden_goal, silver_goal, away_goals, penalty_shootout, replays, extra_time_minutes',
+        )
+        .eq('competition_season_id', cs.id)
+        .maybeSingle()
+      return data as {
+        golden_goal: boolean | null
+        silver_goal: boolean | null
+        away_goals: boolean | null
+        penalty_shootout: boolean | null
+        replays: boolean | null
+        extra_time_minutes: number | null
+      } | null
+    },
+  })
   const sideOptions = useMemo(() => {
     const forSide = (side: Side): ComboOption[] => {
       const ids = new Set(
@@ -1194,6 +1287,37 @@ export function MatchForm() {
   }
   if (goals.filter((g) => g.decisive === 'golden').length > 1)
     warnings.push('أكثر من هدف ذهبي في المباراة نفسها.')
+  const r = rules.data
+  if (r) {
+    const note = ' حسب قوانين هذه النسخة المسجلة — للمراجعة فقط.'
+    if (
+      r.golden_goal === false &&
+      (goals.some((g) => g.decisive === 'golden') ||
+        decisionMethod === 'golden_goal')
+    )
+      warnings.push(`الهدف الذهبي غير معتمد${note}`)
+    if (
+      r.silver_goal === false &&
+      (goals.some((g) => g.decisive === 'silver') ||
+        decisionMethod === 'silver_goal')
+    )
+      warnings.push(`الهدف الفضي غير معتمد${note}`)
+    if (
+      r.penalty_shootout === false &&
+      (decisionMethod === 'penalties' || homePens !== '' || awayPens !== '')
+    )
+      warnings.push(`ركلات الترجيح غير معتمدة${note}`)
+    if (r.away_goals === false && decisionMethod === 'away_goals')
+      warnings.push(`قاعدة الأهداف خارج الأرض غير معتمدة${note}`)
+    if (r.replays === false && decisionMethod === 'replay')
+      warnings.push(`إعادة المباريات غير معتمدة${note}`)
+    if (
+      r.extra_time_minutes === 0 &&
+      (extraTime ||
+        ['extra_time', 'golden_goal', 'silver_goal'].includes(decisionMethod))
+    )
+      warnings.push(`لا وقت إضافي في هذه النسخة${note}`)
+  }
   for (const side of ['home', 'away'] as const) {
     if (lineupIds[side].length === 0) continue
     const outside = cards.filter(
@@ -1748,7 +1872,7 @@ export function MatchForm() {
               awayName={awayTeamName}
               playerOptions={playerOptions}
               coachOptions={coachOptions}
-              lineupIds={lineupIds}
+              lineupIds={pickerIds}
               totals={cardTotals}
               onTotals={setCardTotals}
               onAddPlayer={(rowKey, term) =>
@@ -1771,7 +1895,7 @@ export function MatchForm() {
               homeName={homeTeamName}
               awayName={awayTeamName}
               playerOptions={playerOptions}
-              lineupIds={lineupIds}
+              lineupIds={pickerIds}
               onAddPlayer={(rowKey, field, term) =>
                 setQuick({
                   entity: 'player',
