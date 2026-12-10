@@ -32,6 +32,10 @@ export interface Override {
   stadiumId?: string | null
   stage?: StageParts
   status?: string
+  /** From the grid, where each row can name its own competition etc. */
+  competitionId?: string | null
+  seasonId?: string
+  sourceId?: string
 }
 
 export interface BulkRow {
@@ -74,6 +78,9 @@ export interface Effective {
   stadiumId: string | null
   stage: string | null
   status: string
+  competitionId: string | null
+  seasonId: string
+  sourceId: string
 }
 export function effective(row: BulkRow, s: Shared): Effective {
   const o = row.override
@@ -82,6 +89,10 @@ export function effective(row: BulkRow, s: Shared): Effective {
     stadiumId: o.stadiumId !== undefined ? o.stadiumId : s.stadiumId,
     stage: buildStage(o.stage ?? s.stage) || null,
     status: o.status ?? s.status,
+    competitionId:
+      o.competitionId !== undefined ? o.competitionId : s.competitionId,
+    seasonId: o.seasonId ?? s.seasonId,
+    sourceId: o.sourceId ?? s.sourceId,
   }
 }
 
@@ -142,7 +153,7 @@ export function matchRecord(
   const e = effective(row, s)
   return {
     id: row.id,
-    season_id: s.seasonId || null,
+    season_id: e.seasonId || null,
     competition_season_id: competitionSeasonId,
     stage: e.stage,
     match_date: e.date,

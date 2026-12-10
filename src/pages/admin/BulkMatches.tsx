@@ -31,6 +31,8 @@ import { emptyStage } from '@/lib/stage'
 import { Combobox, type ComboOption } from '@/components/Combobox'
 import { StageFields } from '@/components/StageFields'
 import { PinBar } from '@/components/PinBar'
+import { BulkGrid } from './BulkGrid'
+import { emptyGridRow, type GridRow } from '@/lib/gridEntry'
 import { Button, Card, Field, Input, Select } from '@/components/ui'
 
 const DRAFT_KEY = 'bfa-bulk-matches-draft'
@@ -45,7 +47,11 @@ const STATUSES = [
 
 const uuid = () => crypto.randomUUID()
 
-function loadDraft(): { shared: Shared; rows: BulkRow[] } | null {
+function loadDraft(): {
+  shared: Shared
+  rows: BulkRow[]
+  grid?: GridRow[]
+} | null {
   try {
     const raw = localStorage.getItem(DRAFT_KEY)
     return raw ? JSON.parse(raw) : null
@@ -69,6 +75,12 @@ export function BulkMatches() {
   const [rows, setRows] = useState<BulkRow[]>(
     draft?.rows?.length ? draft.rows : [newRow(uuid()), newRow(uuid())],
   )
+  const [grid, setGrid] = useState<GridRow[]>(
+    draft?.grid?.length
+      ? draft.grid
+      : [emptyGridRow(), emptyGridRow(), emptyGridRow()],
+  )
+  const [mode, setMode] = useState<'list' | 'grid'>('list')
   const [restored] = useState(!!draft?.rows?.some((r) => r.home || r.away))
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -76,11 +88,11 @@ export function BulkMatches() {
   // Keep the batch as a draft so nothing is lost (brief §1.4).
   useEffect(() => {
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ shared, rows }))
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ shared, rows, grid }))
     } catch {
       /* storage unavailable: the batch lives in memory only */
     }
-  }, [shared, rows])
+  }, [shared, rows, grid])
 
   const opts = (list?: { id: string; name_ar: string }[]): ComboOption[] =>
     (list ?? []).map((x) => ({ id: x.id, label: x.name_ar }))
@@ -139,12 +151,15 @@ export function BulkMatches() {
           )
           .map((m) => m.id)
       const results = new Map<string, Partial<BulkRow>>()
-      let csId: string | null = null
-      if (shared.competitionId && shared.seasonId)
-        csId = await resolveCompetitionSeason(
-          shared.competitionId,
-          shared.seasonId,
-        )
+      // Each row may have its own competition and season (grid entry).
+      const editions = new Map<string, string>()
+      const editionOf = async (comp: string | null, season: string) => {
+        if (!comp || !season) return null
+        const k = `${comp}|${season}`
+        if (!editions.has(k))
+          editions.set(k, await resolveCompetitionSeason(comp, season))
+        return editions.get(k)!
+      }
       let saved = 0
       for (const r of toSave) {
         const dups = dupOf(r)
@@ -152,6 +167,8 @@ export function BulkMatches() {
           results.set(r.key, { duplicates: dups })
           continue
         }
+        const eff = effective(r, shared)
+        const csId = await editionOf(eff.competitionId, eff.seasonId)
         const rec = matchRecord(r, shared, csId, session?.user.id ?? null)
         const { data, error } = await supabase
           .from('matches')
@@ -173,9 +190,9 @@ export function BulkMatches() {
           })
           if (o.error) extra.push(`الحكم: ${o.error.message}`)
         }
-        if (created && shared.sourceId) {
+        if (created && eff.sourceId) {
           const l = await supabase.from('source_links').insert({
-            source_id: shared.sourceId,
+            source_id: eff.sourceId,
             entity_type: 'match',
             entity_id: r.id,
           })
@@ -341,6 +358,39 @@ export function BulkMatches() {
           onChange={(stage) => setS({ stage })}
         />
       </Card>
+
+      <div className="flex gap-1 border-b border-line" role="tablist">
+        {(
+          [
+            ['list', 'إدخال بالقائمة'],
+            ['grid', 'إدخال جدولي (لصق من Excel)'],
+          ] as const
+        ).map(([m, label]) => (
+          <button
+            key={m}
+            type="button"
+            role="tab"
+            aria-selected={mode === m}
+            onClick={() => setMode(m)}
+            className={`min-h-10 border-b-2 px-4 text-sm font-medium ${mode === m ? 'border-brand-600 text-brand-700' : 'border-transparent text-ink-soft'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {mode === 'grid' && (
+        <BulkGrid
+          rows={grid}
+          onRowsChange={setGrid}
+          onResolved={(ok) =>
+            setRows((rs) => [
+              // Drop blank list rows, then add the matched ones.
+              ...rs.filter((r) => r.saved || r.home || r.away),
+              ...ok,
+            ])
+          }
+        />
+      )}
 
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
