@@ -1,3 +1,5 @@
+import { ThemeToggle } from './ThemeToggle'
+import { Breadcrumbs } from './Breadcrumbs'
 import {
   NavLink,
   Link,
@@ -72,6 +74,7 @@ export function PublicLayout() {
           <LiveSearch />
 
           <div className="flex shrink-0 items-center gap-2 text-sm">
+            <ThemeToggle />
             {isEditor && (
               <Link
                 to="/admin"
@@ -115,8 +118,11 @@ export function PublicLayout() {
 
       <BackBar />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5">
-        <Outlet />
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-3 px-4 py-5">
+        <Breadcrumbs />
+        <div>
+          <Outlet />
+        </div>
       </main>
 
       <footer className="border-t border-line bg-white">

@@ -304,10 +304,12 @@ export function BreakdownTable({
 }) {
   if (rows.length === 0) return null
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-white">
+    <div
+      className={`overflow-x-auto rounded-xl border border-line bg-white ${rows.length > 15 ? 'max-h-[70vh] overflow-y-auto' : ''}`}
+    >
       <table className="w-full text-sm">
-        <thead>
-          <tr className="bg-ground/60 text-[11px] text-ink-soft">
+        <thead className="sticky top-0 z-[1]">
+          <tr className="bg-ground text-[11px] text-ink-soft">
             {head.map((h, i) => (
               <th
                 key={h}

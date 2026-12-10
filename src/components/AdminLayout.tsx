@@ -1,3 +1,4 @@
+import { ThemeToggle } from './ThemeToggle'
 import {
   NavLink,
   Link,
@@ -85,6 +86,7 @@ export function AdminLayout() {
             >
               الموقع
             </Link>
+            <ThemeToggle />
             <button
               onClick={() => void signOut()}
               className="text-white/70 hover:text-white"
