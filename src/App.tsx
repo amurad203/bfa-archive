@@ -10,6 +10,7 @@ import { SearchPage } from '@/pages/public/SearchPage'
 import { PlayerCompare } from '@/pages/public/PlayerCompare'
 import { CoachCompare } from '@/pages/public/CoachCompare'
 import { HeadToHead } from '@/pages/public/HeadToHead'
+import { CompareHub } from '@/pages/public/CompareHub'
 import {
   AllTimeTablePage,
   EncyclopediaHub,
@@ -109,6 +110,7 @@ export default function App() {
             <Route path="sources" element={<SourcesPage />} />
             <Route path="external" element={<ExternalPage />} />
             <Route path="head-to-head" element={<HeadToHead />} />
+            <Route path="compare" element={<CompareHub />} />
             <Route path="encyclopedia" element={<EncyclopediaHub />} />
             <Route
               path="encyclopedia/records"

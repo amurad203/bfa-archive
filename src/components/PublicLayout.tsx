@@ -42,6 +42,7 @@ const nav = [
   { to: '/stadiums', label: 'الملاعب' },
   { to: '/countries', label: 'الدول' },
   { to: '/head-to-head', label: 'المواجهات' },
+  { to: '/compare', label: 'المقارنات' },
   { to: '/statistics', label: 'الإحصائيات' },
   { to: '/records', label: 'الأرقام القياسية' },
   { to: '/encyclopedia', label: 'الموسوعة' },
